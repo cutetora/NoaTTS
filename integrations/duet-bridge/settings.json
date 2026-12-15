@@ -1,0 +1,50 @@
+{
+  "model": "haiku",
+  "disableAllHooks": true,
+  "claudeMdExcludes": [
+    "**/.claude/CLAUDE.md"
+  ],
+  "enabledPlugins": {
+    "noa-tts@noatts": true
+  },
+  "permissions": {
+    "allow": [
+      "mcp__plugin_noa-tts_noa-tts__say",
+      "Skill(noa-tts:noa-say)"
+    ],
+    "deny": [
+      "Bash",
+      "PowerShell",
+      "Read",
+      "Write",
+      "Edit",
+      "NotebookEdit",
+      "Glob",
+      "Grep",
+      "WebFetch",
+      "WebSearch",
+      "Task",
+      "Agent",
+      "Workflow",
+      "Artifact",
+      "ArtifactComments",
+      "ArtifactData",
+      "DesignSync",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "ScheduleWakeup",
+      "RemoteTrigger",
+      "SendMessage",
+      "ListAgents",
+      "TaskStop",
+      "PushNotification",
+      "EnterWorktree",
+      "ExitWorktree",
+      "ListMcpResourcesTool",
+      "ReadMcpResourceTool",
+      "ReadMcpResourceDirTool",
+      "mcp__claude-in-chrome"
+    ]
+  }
+}

@@ -55,3 +55,18 @@
   その配布物でインストーラーを作ると、開発用のボイスや `config.json` が入る。リリースは CI のビルドで行う。
 - アンインストールは `python\` 配下（初回セットアップで入った torch 等）を消さない。Inno は自分が入れたファイルしか消さないため。
 - `.iss` は日本語を含むので UTF-8 の BOM が要る（無いと文字化けする）。
+
+## Claude Code プラグイン / Duet 連携（`integrations/`）
+
+- **道具の名前 `say` と引数（`text` / `voice`）は変えない。** Duet 側のルーティン文と、待ち受けの `settings.json` の許可
+  （`mcp__plugin_noa-tts_noa-tts__say`）に書かれる。プラグイン名 `noa-tts`・MCP サーバー名 `noa-tts`・マーケットプレイス名
+  `noatts` も同じ理由で変えない（変えると許可の名前がずれて、`say` まで拒否される）。
+- **待ち受けの権限は `deny` で道具ごと消す。** `dontAsk` でも `CronCreate`・`ListAgents`・`Artifact` などは聞かずに動く
+  （2026-12-15 に実測）。`deny` に入れた道具はセッションから消える。Claude Code に新しい道具が増えたら `deny` を見直す。
+- **`Read` を `deny` すると、プロジェクトの `CLAUDE.md` も読まれなくなる**（実測）。待ち受けへの指示は `CLAUDE.md` ではなく
+  skill `noa-say` に書く。
+- **ユーザー設定の `allow` は待ち受けにも効く。** `deny` は `allow` より強いので、危ない道具は `deny` に足す。
+- `disableAllHooks` と `claudeMdExcludes: ["**/.claude/CLAUDE.md"]` を外すと、ユーザーのフックや全体の指示
+  （ペルソナ・起動時の報告など）に引っ張られて、Haiku が `say` を呼ばずに終わる（実測）。
+- MCP サーバーは標準ライブラリだけで書く（プラグインは利用者の `python` で起動され、NoaTTS の依存は入っていない）。
+- 未確認: Duet からの送信に毎回承認が要るか / PC 停止中の通知が溜まるか消えるか（Remote Control の実地で確かめる）。

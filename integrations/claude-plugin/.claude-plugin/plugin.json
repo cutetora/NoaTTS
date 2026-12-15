@@ -1,0 +1,10 @@
+{
+  "name": "noa-tts",
+  "version": "1.0.0",
+  "description": "NoaTTS で文章を声に出して読み上げる。Claude Duet から Remote Control 経由で予定の通知や作業結果を読ませる用途向け。",
+  "author": {
+    "name": "cutetora"
+  },
+  "homepage": "https://github.com/cutetora/NoaTTS",
+  "license": "MIT"
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "noatts",
+  "description": "NoaTTS (ローカル日本語 TTS) を Claude Code から使うためのプラグイン",
+  "owner": {
+    "name": "cutetora"
+  },
+  "plugins": [
+    {
+      "name": "noa-tts",
+      "description": "NoaTTS で文章を声に出して読み上げる (MCP の道具 say)。Claude Duet からの通知の読み上げ向け。",
+      "version": "1.0.0",
+      "source": "./integrations/claude-plugin",
+      "category": "productivity"
+    }
+  ]
+}

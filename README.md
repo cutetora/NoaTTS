@@ -383,6 +383,58 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 
 ---
 
+<a id="claude-plugin"></a>
+## Claude Code / Claude Duet から読み上げる（プラグイン）
+
+Claude Code 用のプラグイン `noa-tts` を同梱しています。入れると、Claude が道具 `say` で NoaTTS に読み上げさせられます。
+Claude Duet と組み合わせると、**予定の時間になったら声で知らせる**、**定期的な作業の結果を読み上げる**といった使い方ができます。
+
+```
+Claude Duet（クラウド: 予定・ルーティン）
+  └─ Remote Control でメッセージを送る
+      └─ この PC の読み上げ専用セッション「noa-tts」（読み上げしかできない）
+          └─ NoaTTS（POST /say）→ 鳴る
+```
+
+Duet はクラウドで動くため、PC の NoaTTS には直接届きません。PC で待ち受ける Claude Code のセッションが中継します。
+
+### 入れ方
+
+1. NoaTTS（daemon）を起動しておきます。
+2. Claude Code でプラグインを入れます（Python 3 が `python` で起動できる必要があります）。
+   ```
+   /plugin install noa-tts --marketplace cutetora/NoaTTS
+   ```
+   ここまでで、ふだんの Claude Code のセッションからも「NoaTTS で読み上げて」と頼めるようになります。
+
+### Duet から使う
+
+3. リポジトリの `integrations\duet-bridge\` フォルダを、好きな場所にコピーします（配布 ZIP・インストーラーには入っていません。
+   手順 2 のあとなら `%USERPROFILE%\.claude\plugins\marketplaces\noatts\integrations\duet-bridge\` にもあります。
+   ここはプラグインの更新で上書きされるので、コピーして使ってください）。
+4. コピーしたフォルダで一度 `claude` を起動し、フォルダを「信頼する」を選んで終了します（初回だけ）。
+5. そのフォルダの `start_duet_bridge.bat` を起動します。Remote Control の待ち受け「noa-tts」が立ち上がります。
+   この窓を閉じる・PC がスリープすると、通知は届きません。
+6. Duet にルーティンを頼みます。例:
+   - 「カレンダーの予定の10分前に、noa-tts セッションへ『予定名と開始時刻』を送って読み上げさせて」
+   - 「毎朝9時に夜間ビルドの結果をまとめて、noa-tts セッションに送って読み上げさせて」
+
+### 読み上げ専用セッションの守り
+
+Duet は外部のメールやページを読んだうえでメッセージを送るため、指示が混ぜ込まれるおそれがあります。
+待ち受けフォルダの `settings.json` で、このセッションだけ次のように絞っています。
+
+- 許可は `say` だけ。シェル・ファイルの読み書き・Web・ほかのセッションへの送信・スケジュール作成などは拒否
+  （`--permission-mode dontAsk` で、許可に無い道具も聞かずに拒否）
+- 読み上げは 400 字まで
+- モデルは Haiku（通知1回で、サブスクの使用枠を少しだけ使う。API 料金に換算すると 1 回 $0.01 弱）
+- ふだんのフック（`hooks`）と、ユーザー全体の `~/.claude/CLAUDE.md` は読み込まない（通知と関係ない指示に引っ張られるため）
+
+ユーザー設定（`~/.claude/settings.json`）の `allow` はこのセッションにも効きます。MCP サーバーを広く許可している場合（例 `mcp__xxx`）は、
+`settings.json` の `deny` にも足してください。
+
+---
+
 ## 感情絵文字（Irodori）
 
 Irodori エンジンでは、読み上げテキストに感情絵文字を埋め込むと、**声（参照音声）はそのままに感情だけ**が乗ります。同じ絵文字を重ねると効果が強まります（実測: 😭1個で音声長 +30%、😭×3で +130%）。通常の装飾絵文字は除去されますが、これらの感情絵文字は残して解釈されます。
@@ -460,6 +512,7 @@ daemon/   読み上げデーモン
 batch/    セリフ一括生成
 conf/     設定・読み辞書（settings.json※ / settings.default.json / reading_dict.json）
 tests/    テスト
+integrations/  外部連携（claude-plugin: Claude Code プラグイン / duet-bridge: Claude Duet からの読み上げ待ち受け）
 assets/ docs/ voices/ presets/   素材・データ
 ```
 

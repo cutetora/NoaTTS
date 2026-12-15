@@ -1,0 +1,6 @@
+{
+  "noa-tts": {
+    "command": "python",
+    "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/noa_say_server.py"]
+  }
+}
