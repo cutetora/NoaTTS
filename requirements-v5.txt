@@ -1,0 +1,18 @@
+# NoaTTS v5 daemon 用の依存 (Irodori-TTS v5 を動かす別環境。Python 3.12 以上)
+#
+# v5 は transformers>=5.12.1 を要求し、本体の環境 (Qwen3-TTS が transformers==4.57.3 を固定、
+# Irodori v3 が transformers<5) と両立しない。そのため本体とは別の環境に入れる。
+# torch / torchaudio / torchcodec は CUDA 版を先に入れること (scripts/setup_v5_env.ps1 参照)。
+
+# --- TTS エンジン (動作確認コミットに固定) ---
+dacvae @ git+https://github.com/facebookresearch/dacvae.git@414c20785fc3a28373073ea8ef7a1316eeeaca6e
+irodori-tts @ git+https://github.com/Aratako/Irodori-TTS.git@149d17f3a45d6c81c132c79c5f17d7bd4780af2b
+
+# --- daemon が使うもの (requirements.txt のうち daemon に要る分だけ) ---
+soundfile
+librosa
+numpy
+audiotsm
+sounddevice
+requests
+pywin32 ; platform_system == "Windows"

@@ -55,3 +55,23 @@
   その配布物でインストーラーを作ると、開発用のボイスや `config.json` が入る。リリースは CI のビルドで行う。
 - アンインストールは `python\` 配下（初回セットアップで入った torch 等）を消さない。Inno は自分が入れたファイルしか消さないため。
 - `.iss` は日本語を含むので UTF-8 の BOM が要る（無いと文字化けする）。
+
+## Irodori v5 の daemon（`engine/irodori_v5_engine.py` / `.venv-v5`）
+
+- **v5 は本体と同じ Python 環境に入らない。** v5 は Python 3.12 以上と `transformers>=5.12.1,<6` が要る。本体は Qwen3-TTS が `transformers==4.57.3` を、
+  Irodori v3 が `transformers<5` を固定しており、パッケージ名も v3/v5 とも `irodori_tts`。v5 は別環境（開発機は `.venv-v5`、配布版は `python-v5\` を想定）で動かす。
+- **v3 と v5 の daemon は同じポート (7870)・同じ pipe 名で、片方だけ動かす。** 投げる側（Claude プラグイン・say.ps1・Duet）は直書きの 7870 に投げるので変えない。
+  どちらを立てるかはトレイが `conf/settings.json` の `daemon_engine` を見て決め、v5 は `NOATTS_ENGINE=irodori_v5` を付けて `.venv-v5` の Python で起動する。
+- **試験用に別ポートで立てる時は環境変数を使う。** `NOATTS_HTTP_PORT` / `NOATTS_PIPE_NAME` / `NOATTS_PID_FILE`。どれかを忘れると本番の daemon とぶつかる。
+- **`setup_v5_env.ps1` は torch を CUDA 版に固定してから依存を入れる。** `irodori-tts` は `torch>=2.10` としか書いておらず、そのままだと PyPI の CPU 版（2.16）で上書きされる。
+  `torchcodec` の Windows 版は PyPI にしか無い（PyTorch の cu128 置き場は Linux 版だけ）。
+- **v5 に感情の絵文字をそのまま渡さない。** 制御には使われず、音声が伸びる（中央値 +0.8 秒、最大 +2 秒）。v5 の engine は絵文字を外して
+  `EMOJI_STYLE_V5` の日本語を Style caption にする。絵文字を足したら `EMOJI_STYLE_V5` にも足す（`tests/test_v5_emoji.py` が検出する）。
+- **既定の MeanFlow 版は Voice caption（声の説明文）を受け付けない。** デザイン声のカードは `sample.wav` を参照音声にして読む。サンプルが無いデザイン声は読めない。
+- **v3 の `clone_prompt.pt` は v5 で使わない。** v5 のランタイムが参照音声のエンコード結果をファイル（パス・更新時刻・サイズ）ごとにメモリに持つ。
+- **音声キャッシュのキーに engine の `cache_tag` を足している。** v3 は空文字なので既存のキャッシュはそのまま。外すと v3 の WAV を v5 で再生する。
+- **Voice Studio のモデル管理 UI は v3 の repo を `/model` に送る。** v5 daemon は名前に `-v5` を含まない repo を断る（読ませると落ちて読み上げが止まる）。
+  v5 の使用モデルは `irodori_v5_checkpoint` に別に保存する。
+- **DeNA の PDD 蒸留版は入れていない。** 本家のクラスとサンプラーをプロセスごと差し替える方式で、本家コミット 671c62b でしか確かめられていない。
+  差し替えた後に MF などを読むと形が合わず落ちる。入れるなら PDD 専用のプロセスにする。
+- **透かし（SilentCipher）は本家の既定どおり付く。** 1 文あたり約 0.02 秒（RTX 5090）。外す時は生成音声に識別情報が残らなくなる点を説明に書く。

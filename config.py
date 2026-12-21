@@ -20,6 +20,11 @@ class AppConfig:
     # モデル管理UI でユーザーが選んだ HF repo_id をここに永続化する。
     irodori_checkpoint: str = ""        # 例 "Aratako/Irodori-TTS-500M-v3"
     irodori_vd_checkpoint: str = ""     # VoiceDesign 用
+    # v5 daemon の使用モデル (空なら IrodoriV5Engine.DEFAULT_CHECKPOINT)。v3 の repo を
+    # v5 で読むと落ちるので、irodori_checkpoint とは分けて持つ。
+    irodori_v5_checkpoint: str = ""
+    # トレイが起動する読み上げ daemon。"v3" (本体の環境) / "v5" (.venv-v5 の環境)。
+    daemon_engine: str = "v3"
     # 軽量モード: ON で int4 軽量モデル(約1.5GB)を優先し、UIエンジンをアイドル時に
     # 自動解放する。OFF で通常 bf16 モデル(約1.8GB)・常駐。
     lightweight_mode: bool = False

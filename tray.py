@@ -446,6 +446,7 @@ def build_menu():
         pystray.MenuItem("🌐 Voice Studio を開く", open_in_browser, default=True),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("🎤 ボイス選択", build_voice_submenu()),
+        pystray.MenuItem("🔁 読み上げエンジン", build_engine_submenu()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(
             lambda item: "▶️ モデル再ロード" if state["idle_mode"] else "💤 モデル退避",
@@ -457,6 +458,24 @@ def build_menu():
     )
 
 
+def _v5_python():
+    """v5 daemon 用の Python (本体とは別環境)。無ければ None。"""
+    for p in (ROOT / "python-v5" / "python.exe", ROOT / ".venv-v5" / "Scripts" / "python.exe"):
+        if p.exists():
+            return p
+    return None
+
+
+def _daemon_engine() -> str:
+    """設定の読み上げエンジン ("v3" / "v5")。v5 を選んでいても環境が無ければ v3。"""
+    try:
+        from config import AppConfig
+        eng = AppConfig.load().daemon_engine
+    except Exception:
+        eng = "v3"
+    return "v5" if eng == "v5" and _v5_python() else "v3"
+
+
 def _start_daemon_if_needed():
     """読み上げ daemon (noa) が未起動なら起動する。
     noa_tts_daemon.py は引数なしだと既定ボイス noa で立つ。"""
@@ -465,13 +484,47 @@ def _start_daemon_if_needed():
     creationflags = 0
     if os.name == "nt":
         creationflags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
+    exe, env = PYTHON_EXE, None
+    if _daemon_engine() == "v5":
+        # v3 と同じポート・pipe で立てる (投げる側は v3/v5 を意識しない)。同時には動かさない
+        exe, env = str(_v5_python()), dict(os.environ, NOATTS_ENGINE="irodori_v5")
     try:
         subprocess.Popen(
-            [PYTHON_EXE, str(DAEMON_SCRIPT)], cwd=str(ROOT),
-            creationflags=creationflags,
+            [exe, str(DAEMON_SCRIPT)], cwd=str(ROOT),
+            creationflags=creationflags, env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
+
+
+def set_daemon_engine(eng: str):
+    """読み上げエンジンを切り替える。設定に保存し、daemon を止めて立て直す (モデル読込に数十秒)。"""
+    if eng == "v5" and _v5_python() is None:
+        return
+    try:
+        from config import AppConfig
+        cfg = AppConfig.load()
+        if cfg.daemon_engine == eng:
+            return
+        cfg.daemon_engine = eng
+        cfg.save()
+    except Exception:
+        return
+
+    def _restart():
+        _stop_daemon()
+        _start_daemon_if_needed()
+    threading.Thread(target=_restart, daemon=True).start()
+
+
+def build_engine_submenu():
+    has_v5 = _v5_python() is not None
+    return pystray.Menu(
+        pystray.MenuItem("v3 (標準)", lambda i, _: set_daemon_engine("v3"),
+                         checked=lambda item: _daemon_engine() == "v3", radio=True),
+        pystray.MenuItem("v5 (試験中)" if has_v5 else "v5 (未導入)", lambda i, _: set_daemon_engine("v5"),
+                         checked=lambda item: _daemon_engine() == "v5", radio=True, enabled=has_v5),
+    )
 
 
 def _open_browser_maximized():

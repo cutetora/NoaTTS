@@ -10,7 +10,7 @@ from pathlib import Path
 from daemon import tuning
 from .runtime import (
     BASE_DIR, VOICES_DIR, OUTPUT_DIR, CACHE_DIR, CACHE_FLAG_PATH,
-    TMP_SAY_DIR, write_active_voice,
+    TMP_SAY_DIR, ENGINE_KIND, write_active_voice,
 )
 from .tuning import _split_sentences
 from .player import StreamPlayer
@@ -126,6 +126,10 @@ class TTSWorker:
             f"{float(speed or 1.0):.4f}", f"{float(pause_cap or 0.0):.4f}",
             str(seed), str(getattr(vc, "voice_type", "")), ref_sig,
         ])
+        # v5 は別の音になるので別のキーにする。v3 は空文字で、既存のキャッシュをそのまま使える
+        tag = getattr(getattr(self, "_eng", None), "cache_tag", "")
+        if tag:
+            key += "\x1f" + tag
         h = hashlib.sha1(key.encode("utf-8")).hexdigest()
         return CACHE_DIR / f"{h}.wav"
 
@@ -146,19 +150,24 @@ class TTSWorker:
         return float(getattr(self._vc, "max_pause_sec", 0.0) or 0.0)
 
     def _load(self):
-        from engine.irodori_engine import IrodoriEngine
         from config import AppConfig
 
         # settings.json の使用モデル指定を反映 (空なら既定)
         cfg = AppConfig.load()
-        self._model_repo = cfg.irodori_checkpoint or IrodoriEngine.DEFAULT_CHECKPOINT
-
-        print(f"[daemon] モデルロード中... ({self._model_repo})", flush=True)
-        self._eng = IrodoriEngine(
-            device="cuda:0",
-            checkpoint=(cfg.irodori_checkpoint or None),
-            vd_checkpoint=(cfg.irodori_vd_checkpoint or None),
-        )
+        if ENGINE_KIND == "irodori_v5":
+            from engine.irodori_v5_engine import IrodoriV5Engine
+            self._model_repo = cfg.irodori_v5_checkpoint or IrodoriV5Engine.DEFAULT_CHECKPOINT
+            print(f"[daemon] モデルロード中 (v5)... ({self._model_repo})", flush=True)
+            self._eng = IrodoriV5Engine(device="cuda:0", checkpoint=self._model_repo)
+        else:
+            from engine.irodori_engine import IrodoriEngine
+            self._model_repo = cfg.irodori_checkpoint or IrodoriEngine.DEFAULT_CHECKPOINT
+            print(f"[daemon] モデルロード中... ({self._model_repo})", flush=True)
+            self._eng = IrodoriEngine(
+                device="cuda:0",
+                checkpoint=(cfg.irodori_checkpoint or None),
+                vd_checkpoint=(cfg.irodori_vd_checkpoint or None),
+            )
         # _load_runtime を呼んでGPUに乗せる (最初の1回のみ)
         self._eng._load_runtime()
 
@@ -171,6 +180,8 @@ class TTSWorker:
         成功で True。settings.json にも保存する。"""
         if not repo_id:
             return False
+        if ENGINE_KIND == "irodori_v5":
+            return self._switch_model_v5(repo_id)
         is_vd = "VoiceDesign" in repo_id
         # 既に同じモデルなら何もしない
         if repo_id == self._model_repo:
@@ -212,6 +223,43 @@ class TTSWorker:
             cfg.irodori_checkpoint = repo_id
             if is_vd:
                 cfg.irodori_vd_checkpoint = repo_id
+            cfg.save()
+        except Exception:
+            pass
+        print(f"[daemon] モデル切替 → {repo_id}", flush=True)
+        return True
+
+    def _switch_model_v5(self, repo_id: str) -> bool:
+        """v5 daemon のモデル切替。Voice Studio のモデル管理 UI は v3 の repo を送ってくるので、
+        v5 の repo 以外は断る (読ませると落ちて、読み上げが止まる)。"""
+        from engine.irodori_v5_engine import IrodoriV5Engine
+        if "-v5" not in repo_id:
+            print(f"[daemon] v5 daemon では使えないモデルなので切り替えません: {repo_id}", flush=True)
+            return False
+        if repo_id == self._model_repo:
+            return True
+        self.cancel()
+        with self._model_lock:
+            old = self._model_repo
+            try:
+                self._eng.unload()
+                self._eng.checkpoint = repo_id
+                self._eng._load_runtime()
+                self._model_repo = repo_id
+            except Exception as e:
+                print(f"[daemon] モデル切替失敗 ({repo_id}): {e}", flush=True)
+                try:
+                    self._eng.checkpoint = old or IrodoriV5Engine.DEFAULT_CHECKPOINT
+                    self._eng._runtime = None
+                    self._eng._load_runtime()
+                    self._model_repo = self._eng.checkpoint
+                except Exception:
+                    pass
+                return False
+        try:
+            from config import AppConfig
+            cfg = AppConfig.load()
+            cfg.irodori_v5_checkpoint = repo_id
             cfg.save()
         except Exception:
             pass
@@ -285,6 +333,9 @@ class TTSWorker:
         渡す引数さえスレッドローカルなら並行安全。エンジン呼び出しは _model_lock で排他。"""
         from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
         clone_temp = vc.clone_temperature if vc.clone_temperature > 0 else -1.0
+        extra = {}
+        if getattr(self._eng, "accepts_sample_audio", False):
+            extra["sample_audio"] = getattr(vc, "sample_audio_path", "") or ""
         # モデル切替(GPU再ロード)中は完了まで待つ。切替と生成の排他。
         with self._model_lock:
             wav, sr = self._eng.generate_for_script_row(
@@ -300,6 +351,7 @@ class TTSWorker:
                 voice_clone_prompt=clone_prompt,
                 clone_temperature=clone_temp,
                 clone_caption=caption,
+                **extra,
             )
         wav = trim_silence(wav, sr)
         if pause_cap and pause_cap > 0:
