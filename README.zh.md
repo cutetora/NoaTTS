@@ -103,7 +103,7 @@ flowchart LR
   D --> E["完成：声音被固定的声卡"]
 ```
 
-**步骤**（Voice Studio →「音色设计」标签。应用界面为日文，括号内为界面上的原文）
+**步骤**（Voice Studio →「A. 音色设计」标签。应用界面为日文，括号内为界面上的原文）
 
 1. 写好「声音描述」，并让**测试文本念出来约 4〜10 秒**（这段音频之后会成为克隆的参考音频）。
 2. 将生成数设为 **5**，点击生成按钮（サンプル生成）。试听 `seed=…` 各不相同的样本，选出最接近想象的一个。
@@ -118,7 +118,7 @@ flowchart LR
 | 生成样本时的测试文本 | 参考音频的文字稿 |
 | 该样本的 seed | 声卡的 seed |
 
-保存时还会自动生成朗读用的缓存，所以保存后立即可用。
+v5 直接使用参考音频，所以保存后即可用于朗读。
 
 **要点**
 - 参考音频以 **3〜10 秒**为宜。超出范围会提示警告（仍可保存；调整测试文本长度后重新生成会更稳定）。
@@ -294,6 +294,7 @@ python download_models.py
 
 - **双击托盘图标** → 打开 Voice Studio（Web UI）
 - **右键点击托盘图标** → 读出设置・声音选择・模型退避等菜单
+- **朗读无法启动时** → 托盘会发出通知，原因记录在 `logs\daemon.log`（v2.0.1 起）
 
 守护进程的声音用 `--voice <名称>` 指定（默认是 `noa`）。随附的声音仅有 `noa`，
 其他声音请从 Web UI 自行制作。
@@ -438,7 +439,7 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 ### 生成后的自动检查（附加功能）
 
 会用 **Whisper 对台词进行比对**，并检查**声音的性别（F0）**。判定为 NG 的行会
-调整指示后**最多自动重试 3 次**。也支持**仅生成 `★` 行**、单行过长时的 ⚠️ 警告、
+**更换 seed 后最多自动重试 3 次**。也支持**仅生成 `★` 行**、单行过长时的 ⚠️ 警告、
 逐行重新生成、以及 NG 报告（`ng_report.txt`／NG 行的 Excel 导出）。
 
 > ⚠️ **此检查并不完善。** Whisper 的听写与 F0 判定也会出错，
@@ -449,7 +450,7 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 
 ## 声卡（Voice Card）
 
-在 `voices/<名称>/` 下放置每个声音的 `config.json`（说话者・seed・参考音频・语速等）与参考音频。可从 Web UI（`run.bat`）创建与编辑。
+在 `voices/<名称>/` 下放置每个声音的 `config.json`（类型・声音描述・seed・参考音频・语速等）与参考音频。可从 Web UI（`run.bat`）创建与编辑。
 
 > ⚠️ **关于随附声音**: 本仓库随附的声音仅有 `noa`（自制）。若你要追加并再分发你克隆制作的（参考音频使用了第三方录音的）声音，请各自确认权利关系。
 
@@ -477,6 +478,7 @@ daemon/   读出守护进程
 batch/    台词批量生成
 conf/     设置・读音词典（settings.json※ / settings.default.json / reading_dict.json）
 tests/    测试
+logs/     运行日志（daemon.log＝朗读 daemon 的输出。不受 git 管理）
 assets/ docs/ voices/ presets/   素材・数据
 ```
 
@@ -488,7 +490,7 @@ assets/ docs/ voices/ presets/   素材・数据
 
 ## 更新历史
 
-变更点请参阅 [CHANGELOG.md](CHANGELOG.md)。最新版为 **v2.0.0**。近期变更汇总在[最近更新](#whats-new)。
+变更点请参阅 [CHANGELOG.md](CHANGELOG.md)。最新版为 **v2.0.1**。近期变更汇总在[最近更新](#whats-new)。
 
 ---
 

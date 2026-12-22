@@ -99,7 +99,7 @@ flowchart LR
   D --> E["Done: a card with a fixed voice"]
 ```
 
-**How** (Voice Studio → "Voice Design" tab. The app's screen is in Japanese; the original labels are shown in parentheses)
+**How** (Voice Studio → "A. Voice Design" tab. The app's screen is in Japanese; the original labels are shown in parentheses)
 
 1. Write the voice description. Make the **test sentence 4–10 seconds long when spoken** (this audio becomes the clone's reference).
 2. Set the number of samples to **5** and press the generate button (サンプル生成). Listen to the samples (each with a different `seed=…`) and pick the one closest to what you imagined.
@@ -114,7 +114,7 @@ flowchart LR
 | The test sentence used to make it | Transcript of the reference audio |
 | The sample's seed | The card's seed |
 
-The cache used for read-aloud is also built on save, so the card is ready to use right away.
+v5 uses the reference audio as is, so the card is ready for read-aloud right after saving.
 
 **Notes**
 - Aim for a reference of **3–10 seconds**. Outside that range you get a warning (the card is still saved; changing the test sentence length and regenerating makes it steadier).
@@ -290,6 +290,7 @@ After it's tray-resident:
 
 - **Double-click the tray icon** → opens Voice Studio (the Web UI)
 - **Right-click the tray icon** → a menu for read-aloud settings, voice selection, model offloading, and more
+- **If read-aloud fails to start** → the tray shows a notification, and the cause is written to `logs\daemon.log` (v2.0.1+)
 
 Specify the daemon's voice with `--voice <name>` (default is `noa`). The only bundled voice is `noa`; you create other voices yourself from the Web UI.
 
@@ -431,7 +432,7 @@ Script columns (any order · auto-recognized by header name):
 
 ### Automatic post-generation check (bonus feature)
 
-It **matches the lines with Whisper** against the generated audio and also checks the **voice's gender (F0)**. Lines that fail are automatically **retried up to 3 times** with adjusted instructions. It also supports generating **only `★` rows**, a ⚠️ warning when a single line is too long, per-line regeneration, and an NG report (`ng_report.txt` / Excel export of the failing rows).
+It **matches the lines with Whisper** against the generated audio and also checks the **voice's gender (F0)**. Lines that fail are automatically **retried up to 3 times** with a different seed. It also supports generating **only `★` rows**, a ⚠️ warning when a single line is too long, per-line regeneration, and an NG report (`ng_report.txt` / Excel export of the failing rows).
 
 > ⚠️ **This check is not perfect.** Whisper's transcription and the F0 judgment can be wrong — it may flag correct audio as NG, or vice versa. **Use it only as a rough guide** and confirm the final selection with your ears.
 
@@ -439,7 +440,7 @@ It **matches the lines with Whisper** against the generated audio and also check
 
 ## Voice cards
 
-Place each voice's `config.json` (speaker, seed, reference audio, speech speed, etc.) and its reference audio under `voices/<name>/`. You can create and edit them from the Web UI (`run.bat`).
+Place each voice's `config.json` (type, voice description, seed, reference audio, speech speed, etc.) and its reference audio under `voices/<name>/`. You can create and edit them from the Web UI (`run.bat`).
 
 > ⚠️ **About the bundled voice**: The only voice bundled in this repository is `noa` (self-made). If you redistribute it with a voice you cloned (using a third party's recording as the reference audio), check the rights yourself.
 
@@ -467,6 +468,7 @@ daemon/   Read-aloud daemon
 batch/    Batch line generation
 conf/     Settings & reading dictionary (settings.json※ / settings.default.json / reading_dict.json)
 tests/    Tests
+logs/     Run logs (daemon.log = output of the read-aloud daemon; not tracked by git)
 assets/ docs/ voices/ presets/   Assets & data
 ```
 
@@ -478,7 +480,7 @@ The `.py` files directly at the root are the entry points (`app.py` / `tray.py` 
 
 ## Changelog
 
-For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.0**. Recent changes are summarized in [What's new](#whats-new).
+For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.1**. Recent changes are summarized in [What's new](#whats-new).
 
 ---
 
