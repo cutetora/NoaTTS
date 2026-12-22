@@ -1,4 +1,4 @@
-"""v5 daemon の絵文字→Style caption 置き換えと、daemon の切替設定のテスト (GPU 不要)。
+"""v5 daemon の絵文字→Style caption 置き換えのテスト (GPU 不要)。
 python tests/test_v5_emoji.py"""
 import os
 import sys

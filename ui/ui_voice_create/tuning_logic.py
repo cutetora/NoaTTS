@@ -15,14 +15,8 @@ from voice.voice_creation import test_saved_voice, extract_prompt_cache
 
 
 def _load_clone_prompt(vc_cfg):
-    """clone_prompt キャッシュを読み込む (.pt=Irodori latent はパスのまま / .pkl=Qwen3 は pickle)。
-    無ければ None。試聴系の全ハンドラがこれを使う (単一実装)。"""
-    if vc_cfg.clone_prompt_path and os.path.exists(vc_cfg.clone_prompt_path):
-        if vc_cfg.clone_prompt_path.endswith(".pt"):
-            return vc_cfg.clone_prompt_path
-        import pickle
-        with open(vc_cfg.clone_prompt_path, "rb") as f:
-            return pickle.load(f)
+    """常に None。v1 のカードの clone_prompt キャッシュ (v3 の .pt / Qwen3 の .pkl) は v5 では使わず、
+    .pkl は Qwen3 のクラスが無いと unpickle で落ちるため読まない。"""
     return None
 
 
@@ -39,12 +33,8 @@ def _tune_load(name):
     speed = getattr(vc_cfg, "speed", 1.0) or 1.0
     max_pause = getattr(vc_cfg, "max_pause_sec", 0.0) or 0.0
     default_caption = getattr(vc_cfg, "default_caption", "") or ""
-    if vc_cfg.voice_type != "clone":
-        prompt_status = f"— ({vc_cfg.voice_type}ボイス。prompt/temperatureはクローン専用)"
-    elif vc_cfg.clone_prompt_path and os.path.exists(vc_cfg.clone_prompt_path):
-        prompt_status = "✅ キャッシュ済み"
-    else:
-        prompt_status = "❌ 未キャッシュ"
+    # v5 は prompt キャッシュを使わない (欄は隠している)
+    prompt_status = ""
     return temp, vc_cfg.seed, float(speed), float(max_pause), prompt_status, default_caption
 
 
@@ -81,17 +71,14 @@ def _tune_test(name, temp, seed, speed, max_pause, test_text, emotion_caption=""
         if float(speed) != 1.0:
             wav = adjust_speed(wav, sr, float(speed))
         elapsed = time.time() - t0
-        prompt_info = "✅キャッシュ済prompt使用" if clone_prompt else "❌promptは毎回ref_audioから抽出"
-        # caption使用時は VoiceDesignモデルに切替わり、キャッシュ済promptは使われない
-        cap_line = f"\n  🎭 感情caption: 「{caption}」(VoiceDesignモデル)" if caption else ""
+        # 感情は v5 の Style caption として渡る (声は参照音声のまま)
+        cap_line = f"\n  🎭 感情: 「{caption}」" if caption else ""
+        pause_line = f"\n  ポーズ上限: {float(max_pause)}秒" if float(max_pause) > 0 else ""
         info = (
             f"生成完了 ({elapsed:.1f}s) | 音声長 {len(wav)/sr:.1f}s\n"
-            f"  temperature: {temp}\n"
-            f"  top_p: 0.7, top_k: 30 (自動)\n"
             f"  seed: {int(seed)}\n"
-            f"  speed: {float(speed)}x\n"
-            f"  repetition_penalty: 1.3 (自動)\n"
-            f"  {prompt_info}"
+            f"  話速: {float(speed)}x"
+            f"{pause_line}"
             f"{cap_line}"
         )
         return (sr, wav), info
@@ -148,8 +135,7 @@ def _tune_random_test(name, temp, seed, speed, max_pause, emotion_caption=""):
                 wav = adjust_speed(wav, sr, float(speed))
             audios.append((sr, wav))
 
-        prompt_info = "prompt=cached" if clone_prompt else "prompt=live"
-        status = f"3文生成完了 temp={temp} seed={int(seed)} {prompt_info}\n"
+        status = f"3文生成完了 seed={int(seed)}\n"
         status += "\n".join([f"  {i+1}. {t}" for i, t in enumerate(texts)])
         return (
             gr.update(value=audios[0], visible=True),
@@ -195,8 +181,7 @@ def _tune_random5_seeds(name, temp, test_text, speed, max_pause, emotion_caption
             audios.append((sr, wav))
         monitor.finish("5シード生成完了")
 
-        prompt_info = "✅cached" if clone_prompt else "❌live"
-        status = f"5つのseedで生成完了 (temp={temp}, prompt={prompt_info})\n"
+        status = "5つのseedで生成完了\n"
         for i, s in enumerate(seeds):
             status += f"  試聴結果 {i+1}: seed={s}\n"
         # Audios + seed states + adopt buttons + status
@@ -247,8 +232,7 @@ def _tune_seed_random3(name, temp, seed, speed, max_pause, emotion_caption=""):
             audios.append((sr, wav))
         monitor.finish("3文生成完了")
 
-        prompt_info = "✅cached" if clone_prompt else "❌live"
-        status = f"seed={int(seed)} 固定で3文生成完了 (temp={temp}, prompt={prompt_info})\n"
+        status = f"seed={int(seed)} 固定で3文生成完了\n"
         for i, t in enumerate(texts):
             status += f"  {i+1}. {t}\n"
         audio_updates = [
@@ -327,8 +311,7 @@ def _tune_emotion_set(name, temp, seed, speed, max_pause, emotion_caption, sampl
             audios.append((sr, wav))
         monitor.finish(f"{set_label}生成完了")
 
-        prompt_info = "✅cached" if clone_prompt else "❌live"
-        status = f"{set_label}生成完了 (temp={temp}, seed={int(seed)}, prompt={prompt_info})\n"
+        status = f"{set_label}生成完了 (seed={int(seed)})\n"
         for emo, txt in samples:
             status += f"  [{emo}] {txt}\n"
         audio_updates = [

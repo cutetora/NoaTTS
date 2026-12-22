@@ -23,7 +23,6 @@ from pathlib import Path
 import webview
 
 from voice import voice_trash as _vt
-from daemon import launch as daemon_launch
 
 ROOT = Path(__file__).parent
 PYTHON_EXE = sys.executable
@@ -80,9 +79,7 @@ class Api:
             return {"running": False}
         return {"running": True, "voice": h.get("voice"),
                 "speed": h.get("speed", 1.0), "auto": h.get("auto", False),
-                "speaking": h.get("speaking", False), "model": h.get("model"),
-                # engine を返さない古い daemon は v3
-                "engine": h.get("engine", "v3")}
+                "speaking": h.get("speaking", False), "model": h.get("model")}
 
     def voices(self):
         if not port_open(API_PORT):
@@ -112,13 +109,13 @@ class Api:
             info["studio"] = 0
         return info
 
-    def models(self, engine="v3"):
-        """読み上げモデルの一覧 (DL状態付き)。engine は daemon の /health の engine ("v3" / "v5")。"""
+    def models(self):
+        """読み上げモデルの一覧 (DL状態付き)。"""
         try:
             import engine.models_catalog as mcat
-            entries = mcat.list_for_ui("irodori_v5" if engine == "v5" else "irodori", include_hf=False)
+            entries = mcat.list_for_ui(include_hf=False)
             return {"ok": True, "models": [
-                {"repo_id": e.repo_id, "label": e.label, "role": e.role,
+                {"repo_id": e.repo_id, "label": e.label,
                  "downloaded": mcat.is_downloaded(e.repo_id)} for e in entries]}
         except Exception as e:
             return {"ok": False, "error": str(e), "models": []}
@@ -130,38 +127,6 @@ class Api:
             return {"ok": False, "error": "daemon 未起動"}
         return _http("/model", "POST", str(repo_id),
                      ctype="text/plain; charset=utf-8", timeout=180)
-
-    def set_lightweight(self, enabled):
-        """軽量モード(int4 軽量モデル ~1.5GB)の ON/OFF。settings.json に永続化し、
-        稼働中の daemon の使用モデルも即切り替える。OFF で通常 bf16 (500M v3) に戻す。"""
-        if port_open(API_PORT) and _http("/health").get("engine") == "v5":
-            return {"ok": False, "lightweight": False,
-                    "error": "軽量モードは v3 だけの機能です (v5 には int4 版がありません)"}
-        try:
-            from config import AppConfig
-            from engine.irodori_engine import IrodoriEngine
-            # int4 は専用ランタイムが必須。未導入で ON にすると読み込みで落ちるため弾く。
-            if enabled:
-                import importlib.util
-                if importlib.util.find_spec("irodori_tts_lite") is None:
-                    return {"ok": False, "lightweight": False,
-                            "error": "軽量モードには int4 ランタイムが必要です。"
-                                     "未導入のため ON にできません。"
-                                     "`python\\python.exe -m pip install -r requirements-lite.txt` で導入してください。"}
-            c = AppConfig.load()
-            repo = IrodoriEngine.LIGHT_CHECKPOINT if enabled else IrodoriEngine.DEFAULT_CHECKPOINT
-            c.lightweight_mode = bool(enabled)
-            c.irodori_checkpoint = repo
-            c.save()
-        except Exception as e:
-            return {"ok": False, "error": f"設定保存失敗: {e}"}
-        if port_open(API_PORT):
-            r = _http("/model", "POST", repo, ctype="text/plain; charset=utf-8", timeout=180)
-            r["lightweight"] = bool(enabled)
-            r["model"] = repo
-            return r
-        return {"ok": True, "lightweight": bool(enabled), "model": repo,
-                "note": "daemon停止中: 次回起動時に反映"}
 
     def start_daemon(self):
         """daemon 未起動なら起動し、HTTPが立つまで待つ。
@@ -178,16 +143,13 @@ class Api:
         creationflags = 0
         if os.name == "nt":
             creationflags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
-        # トレイと同じ規則で v3 / v5 を選ぶ (ここで v3 を決め打ちすると、v5 を選んでいても v3 が立つ)
-        cmd, env = daemon_launch.daemon_command(PYTHON_EXE)
         subprocess.Popen(
-            cmd, cwd=str(ROOT), env=env,
+            [PYTHON_EXE, str(DAEMON_SCRIPT)], cwd=str(ROOT),
             creationflags=creationflags,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # 4. HTTP が立ち、/health が ok を返すまで待つ (v5 は初回のモデル取得が長い)
-        limit = 180 if env else 90
+        # 4. HTTP が立ち、/health が ok を返すまで待つ (初回はモデル取得 約4.5GB で長い)
         t0 = time.time()
-        while time.time() - t0 < limit:
+        while time.time() - t0 < 180:
             if port_open(API_PORT) and _http("/health").get("ok"):
                 return {"ok": True, "started": True, "status": self.status()}
             time.sleep(0.5)
@@ -413,12 +375,6 @@ HTML = r"""<!DOCTYPE html>
       <button class="b-stop" id="btnStop" onclick="stopD()">停止</button>
       <button class="b-sub" id="btnRestart" onclick="restartD()">再起動</button>
     </div>
-    <div class="row" style="margin-top:8px;">
-      <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:13px;color:var(--ink);">
-        <input type="checkbox" id="lwChk" style="width:auto;accent-color:var(--accent);" onchange="setLightweight()">
-        ⚡ 軽量モード (int4・約1.5GB / VRAM節約)
-      </label>
-    </div>
     <div class="msg" id="dmsg"></div>
   </div>
 
@@ -436,9 +392,8 @@ HTML = r"""<!DOCTYPE html>
 
   <div class="card">
     <h2>使用モデル</h2>
-    <label id="modelLabel">読み上げモデル (Irodori)</label>
+    <label>読み上げモデル (Irodori-TTS v5)</label>
     <select id="model" onchange="setModel()"></select>
-    <div class="msg" id="engineNote"></div>
     <div class="msg" id="mmsg"></div>
   </div>
 
@@ -491,9 +446,9 @@ HTML = r"""<!DOCTYPE html>
   <div class="card">
     <h2>テスト読み上げ</h2>
     <textarea id="text" placeholder="読み上げさせたい文を入力…"></textarea>
-    <div style="font-size:12px;color:var(--muted);margin:8px 0 4px;">感情絵文字を挿入 (文中に入れると声に乗る・重ねると強調):</div>
+    <div style="font-size:12px;color:var(--muted);margin:8px 0 4px;">感情絵文字を挿入 (文中に入れると、その感情の指示になります):</div>
     <div class="emoji-row">__EMOJI_PALETTE__</div>
-    <input id="emotion" type="text" placeholder="指示 / 感情 (任意・補助)  例: 高めの声で / 落ち着いた低い声で (感情は絵文字が強く効きます)" style="margin-top:8px;">
+    <input id="emotion" type="text" placeholder="感情 / 話し方 (任意)  例: 嬉しそうに / 落ち着いた口調で" style="margin-top:8px;">
     <div class="row">
       <button class="b-pri" onclick="say()">読み上げる</button>
       <button class="b-stop" onclick="stopSpeak()">中断</button>
@@ -516,8 +471,6 @@ HTML = r"""<!DOCTYPE html>
 // api は pywebview 準備完了後に代入する (最上部で window.pywebview.api を
 // 参照すると、まだ undefined でTypeErrorになり初期化全体が止まる)
 let api = null;
-// daemon のエンジン ("v3" / "v5")。変わったらモデル一覧を作り直す
-let curEngine = 'v3';
 
 async function refresh() {
   if (!api) return;
@@ -526,19 +479,15 @@ async function refresh() {
   const ctrls = ['voice','speed','model'];
   if (s.running) {
     dot.className='dot on';
-    st.textContent='稼働中 — エンジン: Irodori '+(s.engine||'v3')+' / ボイス: '+(s.voice||'?')+' / 話速 '+(+s.speed).toFixed(2)
+    st.textContent='稼働中 — ボイス: '+(s.voice||'?')+' / 話速 '+(+s.speed).toFixed(2)
       +(s.speaking?' (読み上げ中)':'');
     document.getElementById('btnStart').disabled=true;
     document.getElementById('btnStop').disabled=false;
     document.getElementById('speed').value=s.speed;
     document.getElementById('speedval').textContent=(+s.speed).toFixed(2);
-    if ((s.engine||'v3') !== curEngine) { curEngine = s.engine||'v3'; await loadModels(); }
     if (s.model) { const ms=document.getElementById('model');
       if(ms){ if(![...ms.options].some(o=>o.value===s.model)){ const o=document.createElement('option');
         o.value=s.model; o.textContent=s.model.split('/').pop(); ms.appendChild(o); } ms.value=s.model; } }
-    { const lw=document.getElementById('lwChk');
-      if(lw){ lw.checked = !!(s.model && s.model.indexOf('int4')>=0); lw.disabled = (curEngine==='v5');
-        lw.title = curEngine==='v5' ? '軽量モードは v3 だけの機能です' : ''; } }
     setAutoBtn(s.auto);
     ctrls.forEach(id=>document.getElementById(id).disabled=false);
     document.getElementById('btnAuto').disabled=false;
@@ -549,7 +498,6 @@ async function refresh() {
     document.getElementById('btnStop').disabled=true;
     ctrls.forEach(id=>document.getElementById(id).disabled=true);
     document.getElementById('btnAuto').disabled=true;
-    { const lw=document.getElementById('lwChk'); if(lw) lw.disabled=true; }
   }
   updateVram(s.running);
 }
@@ -715,12 +663,9 @@ async function mgRestore(entry, name) {
 async function mgOpenTrash() { try { await api.trash_open(); } catch (e) {} }
 
 async function loadModels() {
-  const r = await api.models(curEngine);
+  const r = await api.models();
   const sel = document.getElementById('model');
   if (!sel) return;
-  document.getElementById('modelLabel').textContent='読み上げモデル (Irodori '+curEngine+')';
-  document.getElementById('engineNote').textContent=
-    'エンジン: Irodori '+curEngine+' — v3 / v5 の切り替えはトレイの「🔁 読み上げエンジン」から';
   sel.innerHTML='';
   (r.models||[]).forEach(m=>{
     const o=document.createElement('option');
@@ -740,16 +685,6 @@ async function setModel(){
   document.getElementById('model').disabled=false;
   m.textContent=r.ok?('モデル → '+id):('切替失敗: '+(r.error||''));
   refresh();
-}
-
-async function setLightweight(){
-  const on=document.getElementById('lwChk').checked;
-  const m=document.getElementById('mmsg');
-  m.textContent='⚡ 軽量モード切替中…(GPU再ロードで数十秒)';
-  document.getElementById('lwChk').disabled=true;
-  const r=await api.set_lightweight(on);
-  m.textContent=r.ok?('⚡ 軽量モード '+(on?'ON (int4・約1.5GB)':'OFF (通常bf16)')):('切替失敗: '+(r.error||''));
-  await loadModels(); await refresh();
 }
 
 function setAutoBtn(on){
@@ -819,7 +754,7 @@ function sample(){
   document.getElementById('emotion').value=e;
 }
 function insertEmoji(emo){
-  // テスト文の末尾(またはカーソル位置)に感情絵文字を挿入。重ねると強調。
+  // テスト文の末尾(またはカーソル位置)に感情絵文字を挿入。
   const t=document.getElementById('text');
   const s=t.selectionStart, e=t.selectionEnd;
   if(typeof s==='number'){ t.value=t.value.slice(0,s)+emo+t.value.slice(e); t.selectionStart=t.selectionEnd=s+emo.length; }

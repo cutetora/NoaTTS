@@ -2,7 +2,7 @@
 [![Downloads](https://img.shields.io/github/downloads/cutetora/NoaTTS/total?color=success)](https://github.com/cutetora/NoaTTS/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6)](#)
-[![Engine](https://img.shields.io/badge/engine-Irodori--TTS%20%7C%20Qwen3--TTS-8A2BE2)](#)
+[![Engine](https://img.shields.io/badge/engine-Irodori--TTS%20v5-8A2BE2)](#)
 
 <div align="left">
   <img src="https://count.getloli.com/get/@cutetora-noatts?theme=moebooru" alt="visitors" height="32">
@@ -14,13 +14,17 @@
 
 # NoaTTS
 
+### 无需 Python 和命令行就能使用 Irodori-TTS 的 Windows 应用。
+> 🙏 语音合成模型使用 [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS)（Aratako 氏）的 v5。
+> **NoaTTS 是让它"更易用"的应用。**
+
 **用你喜欢的声音让角色开口说话的本地日语 TTS。** 输入文本，就能用你制作的声音读出来。
 **运行完全在你自己的电脑上完成**（生成的音频不会发送到外部）。
 复杂的设置，会由吉祥物「诺亚（Noa）」在画面上为你引导。
 
 <p align="center"><img src="assets/mascot.png" alt="吉祥物 诺亚" height="150"></p>
 
-> ✅ **30 秒「能否使用」自检**：你的电脑上是否配有 **NVIDIA（GeForce / RTX）显卡**？
+> ✅ **30 秒「能否使用」自检**：你的电脑上是否配有 **NVIDIA（GeForce / RTX）显卡**（VRAM 6GB 以上）？
 > 若有，多半能运行。若没有（例如仅有笔记本的集成显卡等），很遗憾将无法运行。
 > 操作系统推荐 **Windows**。**仅首次准备时需要联网**（此后可离线运行）。
 
@@ -30,7 +34,7 @@
 
 | 版本 | 主要内容 |
 |---|---|
-| **v1.5.0** | **支持 Irodori-TTS v5**（试验中，仅限从源码使用）。朗读与 Voice Studio 都可用 v5 生成，也能用 v5 做音色设计（[说明](#irodori-v5)） |
+| **v2.0.0** | **改为仅用 Irodori-TTS v5 运行**。朗读更快了（每句约 1 秒），音色设计也可用 v5 制作。移除了 Qwen3-TTS・Irodori v3・轻量模式（[说明](#irodori-v5)・[从 v1 更新的注意事项](#upgrade-v2)） |
 | **v1.4.2** | 整理 README（新增本节与「音色设计 → 克隆声卡」的说明） |
 | **v1.4.1** | 支持用安装程序**原地更新**。应用运行中也可更新，已创建的声音、设置、读音词典的追加内容都会保留 |
 | **v1.4.0** | **把设计出的声音直接保存为克隆声卡**（[说明](#design-to-clone)）／**声音整理（回收站）**／统一朗读 API 的选项 |
@@ -40,6 +44,17 @@
 > **更新方法**
 > - **安装程序版**：直接运行新的 `NoaTTS-Setup.exe` 即可（应用可以保持运行）。声音与设置会保留。
 > - **便携 ZIP 版**：退出应用后，**覆盖解压**到现有文件夹。声音与设置会保留。若你在读音词典（`conf/reading_dict.json`）中添加过内容，请先备份（会被覆盖）。
+>   **从 v1 更新到 v2 时请不要覆盖解压**（见下方注意事项）。
+
+<a id="upgrade-v2"></a>
+
+> **⚠️ 从 v1 更新到 v2.0.0**
+> - 随附的 Python 从 3.11 改为 3.12。**首次启动时会重新安装库（约 4GB）和模型（约 4.5GB）。**
+> - **安装程序版**直接运行 `NoaTTS-Setup.exe` 即可，会自动删除旧的 Python 后重新安装。
+> - **ZIP 版**请**解压到新的文件夹**，再从旧文件夹复制 `voices\` 和 `conf\settings.json`（以及添加过内容的 `conf\reading_dict.json`）。覆盖解压会混入旧的库，导致无法启动。
+> - **用音色设计制作的声音，会以声卡的样本音频（`sample.wav`）为参考来朗读。** 没有样本音频的设计声音，请在 Voice Studio 中重新制作（克隆的声音可直接使用）。
+> - 用 Qwen3-TTS 的「自定义音色」制作的声音，说话者的指定不再生效，每次朗读都会变成不同的声音。如有需要，请用克隆重新制作。
+> - v1 下载的模型（Irodori v3・Qwen3）已不再使用。若在意磁盘空间，请从 Hugging Face 的缓存（默认为 `%USERPROFILE%\.cache\huggingface\hub`）中删除 `models--Aratako--Irodori-TTS-500M-v3`・`models--Aratako--Irodori-TTS-600M-v3-VoiceDesign`・`models--Qwen--*`・`models--kizuna-intelligence--*`。
 
 ## 🔊 先听听看（音声样本・点击播放）
 
@@ -55,12 +70,11 @@
 
 ## 能做什么
 
-### 🎨 可以制作喜欢的声音（3 种方式）
+### 🎨 可以制作喜欢的声音（2 种方式）
 | 方式 | 适合这样的人 | 简易度 |
 |---|---|---|
 | **语音克隆** | 想用手头 **3〜10 秒的音频** 来重现那个声音 | ★★★ |
-| **自定义音色** | 想从预设的声音中挑选并微调（Qwen3） | ★★★ 简单 |
-| **音色设计** | 想细致地打磨声音的质感 | ★ |
+| **音色设计** | 想根据「声音描述」的文字做出想要的声音质感 | ★★（目前推荐） |
 
 > 制作好的声音可作为「声卡（Voice Card）」保存与切换。
 > （商用与克隆的注意事项请参阅[许可证](#许可证)）
@@ -70,7 +84,7 @@
 
 ![Voice Studio](assets/screenshots/voice-studio.png)
 
-> 保存前可调整 seed・语速・temperature 并试听。
+> 保存前可调整 seed・语速并试听。
 > ![音色微调](assets/screenshots/voice-tuning.png)
 
 <a id="design-to-clone"></a>
@@ -113,7 +127,7 @@ flowchart LR
 也可以手动完成：下载样本，放入「语音克隆」标签（ボイスクローン）的「参考音频」，再「生成克隆」→「保存」。
 
 ### 🥺 可以注入情感
-在句子中加入 **😭😠🥺** 等表情符号，**声音保持不变，只叠加情感**（Irodori）。
+在句子中加入 **😭😠🥺** 等表情符号，**声音保持不变，即可指定情感**（[情感表情符号](#emotion-emoji)）。
 哭泣、愤怒、含笑、低语、快速说话等。可以为角色台词添加表情。
 
 ### 📄 批量将剧本转为音频（台词批量生成）
@@ -136,32 +150,23 @@ flowchart LR
 
 <a id="irodori-v5"></a>
 
-### ⚡ Irodori-TTS v5（试验中・v1.5.0 起）
-可在托盘菜单「🔁 読み上げエンジン」（朗读引擎）中切换 Irodori-TTS 的 **v3 与 v5**。目前**仅限从源码使用**（便携版与安装版尚未包含）。
+### ⚡ Irodori-TTS v5（v2.0.0 起）
+朗读与 Voice Studio 都用 [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 生成。
 
-- **快** — 默认使用官方高速版 [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)。生成一句约 0.7–1.1 秒，v3 为 2.6–3.4 秒（RTX 5090 实测）。
-- **Voice Studio 也用 v5** — 选择 v5 期间，Studio 的克隆、试听、调音、台词批量生成也使用 v5。生成交由朗读守护进程（daemon）处理，因此**守护进程必须在运行**。
-- **用 v5 做音色设计** — 仅在根据描述文设计声音时，加载原始模型 [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)（高速版无法读取声音描述）。首次需约 1 分钟（下载约 4.5GB 并加载），使用期间额外占用约 4.5GB 显存，闲置一段时间后自动卸载。
+- **快** — 朗读使用官方高速版 [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)。生成一句约 0.7〜1.1 秒（RTX 5090 实测）。
+- **共用一个模型** — Voice Studio 的生成（克隆・试听・调音・台词批量生成）交由朗读守护进程（daemon）处理。由于使用同一个模型，VRAM 不会增加。相应地，**使用 Voice Studio 时也需要朗读守护进程在运行**（从托盘启动会同时启动两者）。
+- **音色设计** — 仅在根据描述文设计声音时，加载原始模型 [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)（高速版无法读取声音描述）。首次需约 1 分钟（下载约 4.5GB 并加载），使用期间额外占用约 4.5GB 显存。最后一次使用 3 分钟后自动卸载。
 - **设计声音的朗读** — 高速版以声卡的样本音频（`sample.wav`）为参考来朗读。没有样本音频的设计声音无法朗读。
-- **情感表情符号** — v5 不用表情符号做控制，NoaTTS 会去掉表情符号，换成同义的日语指示文传入（[表情符号表](#emotion-emoji)照常可用）。
-- 轻量模式（int4）仅限 v3。v5 的音频按上游默认带有水印（SilentCipher）。
-
-**启用方法**（从源码使用时）
-1. 创建 v5 专用的 Python 环境（需要 Python 3.12 与 [uv](https://docs.astral.sh/uv/)）：
-   ```powershell
-   pwsh scripts/setup_v5_env.ps1
-   ```
-2. 在托盘菜单选择「🔁 読み上げエンジン」→「v5 (試験中)」。守护进程会以 v5 重新启动（加载模型需数十秒）。
-
-> v5 所需的库版本与主程序（Qwen3-TTS・Irodori v3）冲突，因此在独立的 Python 环境中运行。v3 与 v5 共用端口 7870，不会同时运行。
+- **情感表情符号** — v5 不用表情符号做控制，NoaTTS 会去掉表情符号，换成同义的日语指示文传入（[情感表情符号](#emotion-emoji)）。
+- 仅支持日语。v5 的音频按上游默认带有水印（SilentCipher）。
 
 ---
 
 ## 技术特点
 
-- **两种 TTS 引擎**可切换 — [Qwen3-TTS](https://huggingface.co/Qwen) / [Irodori-TTS](https://huggingface.co/Aratako)（不会同时加载）
-- **VRAM 常驻守护进程** — 首次加载后即可零等待读出（待机约 1.3GB）
-- **⚡轻量模式** — 用 int4 轻量模型节省 VRAM（读出过程中也约 1.5GB）。容易与图像生成、游戏等吃资源的应用共存
+- **TTS 引擎** — [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5（朗读用高速版 MF，音色设计用原始模型）
+- **VRAM 常驻守护进程** — 首次加载后即可零等待读出（约 3.6GB）。Voice Studio 也使用同一个模型
+- **模型退避** — 用托盘的「💤 モデル退避」（模型退避）即可腾出 VRAM。方便与图像生成、游戏等吃资源的应用交替使用
 - **三条输入通道** — HTTP API / 文件监视 / Windows 命名管道（named pipe）
 
 ---
@@ -170,35 +175,30 @@ flowchart LR
 
 > 推荐 Windows（开发与验证环境）。命名管道（named pipe）通道仅限 Windows，但 **HTTP API / 文件监视通道在 Mac / Linux 上也能运行（设计如此）**（v1.1.0〜・Mac/Linux 未经验证）。GPU 以 NVIDIA + CUDA 为前提（仅靠 CPU 运行并不实用）。
 
-**最低配置**（仅用 ⚡轻量模式读出）
-→ Windows 10/11 (64bit) ／ NVIDIA GPU **VRAM 4GB**（实际占用约 2.0GB）／ RAM 8GB ／ SSD 剩余 10GB ／ Python 3.11 + 支持 CUDA 的 PyTorch
+**最低配置**（读出，以及用克隆制作声音）
+→ Windows 10/11 (64bit) ／ NVIDIA GPU **VRAM 6GB**（实际占用约 3.6GB）／ RAM 8GB ／ SSD 剩余 20GB
 
-**推荐配置**（声音制作也很流畅・同时使用大型的 Qwen3 与 VoiceDesign）
-→ Windows 11 ／ NVIDIA RTX 系 **VRAM 8GB〜**（使用大型的 Qwen3 1.7B 时需 12GB〜）／ RAM 16GB〜 ／ SSD 剩余 20GB〜
-
-详情请参阅下表，以及其下方的 VRAM 注记。
+**推荐配置**（也使用音色设计）
+→ Windows 11 ／ NVIDIA RTX 系 **VRAM 10GB〜**（读出约 3.6GB ＋ 音色设计期间约 4.5GB）／ RAM 16GB〜 ／ SSD 剩余 30GB〜
 
 | 项目 | 最低 | 推荐 |
 |---|---|---|
 | OS | Windows 10 / 11 (64bit) | Windows 11 (64bit) |
-| GPU | NVIDIA（支持 CUDA）／VRAM 4GB〜（⚡轻量模式时） | NVIDIA RTX 系／VRAM 8GB〜（使用大型的 Qwen3 1.7B 时需 12GB〜） |
-| 主要可用引擎 | 以 Irodori 500M 为主 | Qwen3 1.7B・VoiceDesign 也能流畅切换 |
+| GPU | NVIDIA（支持 CUDA）／VRAM 6GB〜 | NVIDIA RTX 系／VRAM 10GB〜 |
+| 驱动 | 支持 CUDA 12.6 及以上的 NVIDIA 驱动 | 最新的 NVIDIA 驱动（RTX 50 系必须支持 CUDA 12.8 及以上） |
 | 内存 (RAM) | 8GB | 16GB〜 |
-| 存储 | SSD 剩余 10GB〜 | SSD 剩余 20GB〜 |
-| Python | 3.11 | 3.11 |
-| PyTorch | 支持 CUDA 的版本 | 支持 CUDA 12.x 的版本（实测: torch 2.11.0+cu128 / CUDA 12.8） |
+| 存储 | SSD 剩余 20GB〜 | SSD 剩余 30GB〜 |
+| Python | 3.12 | 3.12 |
+| PyTorch | torch 2.10 系的 CUDA 版 | 实测: torch 2.10.0+cu128 / CUDA 12.8 |
 
-> ⚠️ **VRAM 实测值**（含 CUDA 上下文）— 会随用途变化。
+> ⚠️ **VRAM 实测值**（含 CUDA 上下文）
 >
 > | 用法 | VRAM |
 > |---|---|
-> | 仅读出 ＋ ⚡轻量模式（int4） | **约 2.0GB**（4GB 显卡也很流畅） |
-> | 仅读出 ＋ 普通模型（Irodori 500M） | 约 3GB |
-> | ＋ 同时并行 Voice Studio（声音制作） | ＋约 2GB（空闲时自动退避） |
-> | Qwen3-TTS 1.7B（大型引擎） | 6〜8GB |
+> | 读出（含 Voice Studio 的克隆・试听・批量生成） | **约 3.6GB** |
+> | ＋ 音色设计期间（原始模型） | ＋约 4.5GB（3 分钟未使用则自动卸载） |
 >
-> 引擎（Qwen3 / Irodori）**不会同时加载**（不是相加关系）。
-> CUDA 由 `setup.bat` 自动检测并安装匹配的 PyTorch。
+> CUDA 由首次设置（`setup.bat` 也一样）自动检测并安装匹配的 PyTorch（cu128 / cu126。GTX 10 系等较旧的 GPU 使用 cu126）。
 
 ---
 
@@ -215,11 +215,9 @@ flowchart LR
 | **安装程序** `NoaTTS-Setup.exe` | 双击安装 → 从桌面的 `NoaTTS` 启动 | 最常见 |
 | **ZIP** `NoaTTS-portable-THIN.zip` | 解压 → 双击 `NoaTTS.exe` | 想解压后直接使用的人 |
 
-- **仅首次启动时**，会**自动下载**适配你 GPU 的 PyTorch（自动检测 CUDA）和 TTS 模型（数 GB・数分钟，需要联网）。第二次起即可立即启动。
+- **仅首次启动时**，会**自动下载**适配你 GPU 的 PyTorch（自动检测 CUDA）和 TTS 模型（合计约 8.5GB・数分钟起，需要联网）。第二次起即可立即启动。
 - **只需要 NVIDIA GPU ＋ 最新驱动即可。** 无需自己安装 Python 或 CUDA Toolkit。
 - 首次设置完成后，会**自动打开 Voice Studio（声音制作 UI）**作为教程引导。
-
-> 仅在使用轻量模式 (int4) 时，请在发行包内执行 `python\python.exe -m pip install -r requirements-lite.txt`（可选・Windows）。
 
 ### B. 从源码（面向开发者・需自备 git + Python）
 
@@ -229,7 +227,7 @@ flowchart LR
   git clone https://github.com/cutetora/NoaTTS.git
   ```
 
-> 此方式需按下方「安装设置」自行安装 Python 3.11 / PyTorch。`setup.bat`（winget 环境）也能自动安装 git / Python。
+> 此方式需按下方「安装设置」自行安装 Python 3.12 / PyTorch。`setup.bat`（winget 环境）也能自动安装 git / Python。
 
 ---
 
@@ -237,34 +235,39 @@ flowchart LR
 
 > 💡 **如果想一键使用，请用上面的「A. 便携版」**（`NoaTTS-Setup.exe` / ZIP）。无需 Python 与 CUDA。
 >
-> 以下是**面向从源码运行的开发者**的步骤。**前提是自行安装 Python 3.11 与支持 CUDA 的 PyTorch**（由于 PyTorch 依赖于环境的 CUDA 版本，便携版会在首次启动时自动安装）。
+> 以下是**面向从源码运行的开发者**的步骤。**前提是自行安装 Python 3.12 与支持 CUDA 的 PyTorch**（由于 PyTorch 依赖于环境的 CUDA 版本，便携版会在首次启动时自动安装）。
 
-### 简单: `setup.bat`（面向 CUDA 12.8 / winget 环境）
+### 简单: `setup.bat`（面向 winget 环境）
 
 **双击 `setup.bat`** 会自动完成以下事项:
 
-1. 用 winget 安装 `git` / `Python 3.11`（若没有）
+1. 用 winget 安装 `git` / `Python 3.12`（若没有）
 2. 创建 `venv`（虚拟环境）
-3. 安装 CUDA 12.8 版的 PyTorch
-4. 安装 `requirements.txt` 中的依赖
+3. 安装与 GPU 匹配的 CUDA 版 PyTorch（2.10 系）
+4. 固定 PyTorch 的版本，安装 `requirements.txt` 中的依赖
 5. **预先下载 TTS 模型**（数 GB・数分钟。在此处下载，使首次启动更快）
 
-> ⚠️ `setup.bat` 会**自动检查 NVIDIA GPU，并自动检测 GPU 的 CUDA 版本**，安装匹配的 PyTorch（在 cu128 / cu124 / cu121 / cu118 中自动选择）。若有 winget，也会自动安装 git / Python。在没有 winget 的环境中，请先手动安装 git / Python 后再执行。
+> ⚠️ `setup.bat` 会**自动检查 NVIDIA GPU，并自动检测 GPU 的 CUDA 版本**，安装匹配的 PyTorch（在 cu128 / cu126 中自动选择）。若有 winget，也会自动安装 git / Python。在没有 winget 的环境中，请先手动安装 git / Python 后再执行。
 
 完成后用 `run_tray.bat`（或 `NoaTTS.exe`）启动。若存在 `venv`，各 bat / exe 会自动使用它。模型在 setup 时已获取，启动后即可使用。
 
 ### 手动安装设置
 
-推荐 Python 3.11。**先安装 PyTorch，再**安装依赖。
+需要 Python 3.12（Irodori-TTS v5 的要求）。**先安装 PyTorch，再**安装依赖。
+若有 [uv](https://docs.astral.sh/uv/)，可用 `pwsh scripts/setup_dev_env.ps1` 一并完成以下步骤，并创建 `.venv`。
 
-1. 安装 **Python 3.11**（使其可通过 `py -3.11` 调用）。
-2. 安装 **支持 CUDA 的 PyTorch**（与环境的 CUDA 版本匹配）。
-   从 <https://pytorch.org/get-started/locally/> 安装 `torch` 与 `torchaudio`
-   （实测: torch 2.11.0+cu128 / CUDA 12.8）。
+1. 安装 **Python 3.12**（使其可通过 `py -3.12` 调用）。
+2. 安装 **支持 CUDA 的 PyTorch 2.10 系**与 torchcodec。
+   ```bash
+   pip install "torch>=2.10,<2.11" "torchaudio>=2.10,<2.11" --index-url https://download.pytorch.org/whl/cu128
+   pip install "torchcodec>=0.10,<0.11"
+   ```
 3. 安装其余依赖（由于要从 GitHub 获取 TTS 引擎，**需要 git**）。
+   irodori-tts 只指定了 `torch>=2.10`，因此要**固定为已安装的 torch 版本**再安装（不固定的话会被 CPU 版的 torch 覆盖）。`python install_deps.py cu128` 可一并完成 2・3。
 
 ```bash
-pip install -r requirements.txt
+pip freeze | findstr /b "torch" > torch-constraints.txt
+pip install -r requirements.txt -c torch-constraints.txt
 ```
 
 4. （可选）预先下载模型可使首次启动更快。若省略，则会在首次启动时自动获取。
@@ -284,7 +287,7 @@ python download_models.py
 | 日常使用（推荐） | **双击 `NoaTTS.exe`** | 带图标、不弹黑窗即可启动托盘常驻的启动器（内部与 `run_tray.bat` 同样是托盘启动） |
 | 托盘常驻（bat 版） | `run_tray.bat` | 一并启动托盘图标 + Web UI + 守护进程管理 |
 | 仅使用读出 | `python noa_tts_daemon.py` | 守护进程单体。会启动 HTTP API(:7870)・文件监视・pipe |
-| 仅声音制作 Web UI | `run.bat` | Gradio 的 Voice Studio(:7860) |
+| 仅声音制作 Web UI | `run.bat` | Gradio 的 Voice Studio(:7860)。生成交由朗读守护进程处理，因此也要启动守护进程 |
 
 托盘常驻后的操作:
 
@@ -300,7 +303,7 @@ python noa_tts_daemon.py --voice noa
 
 > `NoaTTS.exe` 是用 PyInstaller 构建 `noa_launcher.py` 而成。若要自行重新构建:
 > ```bash
-> py -3.11 -m PyInstaller --onefile --noconsole --icon assets/noa.ico --name NoaTTS noa_launcher.py
+> py -3.12 -m PyInstaller --onefile --noconsole --icon assets/noa.ico --name NoaTTS noa_launcher.py
 > ```
 
 ---
@@ -343,7 +346,7 @@ python noa_tts_daemon.py --voice noa
 |---|---|:-:|:-:|:-:|:-:|
 | `voice` | 仅本次用另一张声音卡来读（`GET /voices` 中的名称，不区分大小写） | ✓ | ✓ | ✓ 每段＋整体默认值 | ✓ |
 | `speed` | 语速倍率（限制在 0.25〜4.0；`0` 表示未指定→使用声音卡的语速） | ✓ | ✓ | ✓ 每段＋整体默认值 | ✓ |
-| `caption` | 覆盖情感（用于 Irodori 克隆）。省略＝声音的默认值，`""`＝无情感 | ✓ | ✓ | ✓ 每段＋整体默认值 | ✓ |
+| `caption` | 覆盖情感・说话方式（作为 v5 的 Style caption 传入）。省略＝声音的默认值，`""`＝无情感 | ✓ | ✓ | ✓ 每段＋整体默认值 | ✓ |
 | `cache` | 是否使用音频缓存（`true`/`false`）。省略＝遵循守护进程的默认值 | ✓ | ✓ | ✓ 仅整体 | ✓ |
 | `volume` | 播放音量（0.0〜1.0）。**之后的读出也会保持** | ✓ | −（不播放） | ✓ 仅整体 | −（不播放） |
 
@@ -394,9 +397,9 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 
 <a id="emotion-emoji"></a>
 
-## 情感表情符号（Irodori）
+## 情感表情符号
 
-在 Irodori 引擎下，向读出文本中嵌入情感表情符号，可**在声音（参考音频）保持不变的前提下，只叠加情感**。重复相同的表情符号会增强效果（实测: 😭1 个使音频时长 +30%，😭×3 则 +130%）。普通的装饰性表情符号会被移除，但这些情感表情符号会被保留并解读。
+向读出文本中嵌入情感表情符号，可**在声音（参考音频）保持不变的前提下指定情感**。普通的装饰性表情符号会被移除，但这些情感表情符号会被解读。
 
 | 表情符号 | 效果 | 表情符号 | 效果 |
 |---|---|---|---|
@@ -407,6 +410,8 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 | 🥺 | 颤抖声 | ⏩ / 🐢 | 快速 / 缓慢 |
 
 也可从 Web UI 的表情符号面板插入。
+
+> v5 不用表情符号做控制。NoaTTS 会去掉表情符号，换成与上表同义的日语指示文（Style caption）传入（重复相同的表情符号也只算 1 次）。在试听对比中，笑与怒没有明显体现出来。
 
 ---
 
@@ -426,7 +431,7 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 | `セリフ`（台词） | ○ | 要读出的正文 |
 | `セリフ仮名`（台词假名） | | 仅对读音不确定的词用假名覆盖（可选） |
 | `感情`（情感） | | 喜 / 怒 / 哀 / 楽 等（可选） |
-| `Qwen3TTSシステムプロンプト`（Qwen3TTS 系统提示词） | | 说话方式・口吻的指示（可选） |
+| `Qwen3TTSシステムプロンプト`（Qwen3TTS 系统提示词） | | 说话方式・口吻的指示（可选）。从 v2.0.0 起不再用于生成（为兼容已有剧本而保留列名）。情感请用 `感情` 列（克隆的声音）或[情感表情符号](#emotion-emoji)指定 |
 | `おすすめ`（推荐） | | 填入 `★` 作为采用候选标记。加载时会统计件数 |
 
 ### 生成后的自动检查（附加功能）
@@ -464,7 +469,7 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 代码按功能分类到各个包中。入口点与设置路径基准（`config.py`）仍保留在根目录下。
 
 ```
-engine/   TTS 合成核心（tts_engine, irodori_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils）
+engine/   TTS 合成核心（irodori_v5_engine, remote_v5_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils）
 voice/    声音管理（voice_manager, voice_creation, preset_manager）
 ui/       Voice Studio 的 UI 部件（mascot, ui_voice_create/）
 daemon/   读出守护进程
@@ -482,7 +487,7 @@ assets/ docs/ voices/ presets/   素材・数据
 
 ## 更新历史
 
-变更点请参阅 [CHANGELOG.md](CHANGELOG.md)。最新版为 **v1.5.0**。近期变更汇总在[最近更新](#whats-new)。
+变更点请参阅 [CHANGELOG.md](CHANGELOG.md)。最新版为 **v2.0.0**。近期变更汇总在[最近更新](#whats-new)。
 
 ---
 
@@ -491,8 +496,7 @@ assets/ docs/ voices/ presets/   素材・数据
 本应用的代码以 [MIT License](LICENSE) 分发。
 所使用的 TTS 模型及随附声音的许可证，遵循各提供方的条款。
 
-- **Irodori-TTS**（默认引擎） — 代码与模型均为 **MIT 许可证**，**可商用**（[代码](https://github.com/Aratako/Irodori-TTS) / [模型卡](https://huggingface.co/Aratako/Irodori-TTS-500M-v3)）。
+- **Irodori-TTS** — 代码与模型均为 **MIT 许可证**，**可商用**（[代码](https://github.com/Aratako/Irodori-TTS) / 模型卡: [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)・[Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)）。
   但**禁止未经本人同意克隆现实人物（声优・名人等）的声音，以及制作深度伪造（deepfake）或虚假信息**。
-- **Qwen3-TTS** — 请确认各提供方（[Qwen3-TTS-streaming](https://github.com/dffdeeq/Qwen3-TTS-streaming) / [Qwen 官方](https://huggingface.co/Qwen)）的许可证。
 
 > ⚠️ 最终能否使用（含商用），请**根据所使用的模型、所参考的克隆源音频、各依赖组件的许可证，自行确认后判断**。本项目对这些使用结果不承担责任。

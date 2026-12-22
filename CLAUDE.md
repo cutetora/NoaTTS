@@ -5,8 +5,8 @@
 ## 構成
 
 - **[noa_tts_daemon.py](noa_tts_daemon.py)** — 中核。モデルをVRAM常駐させ、3経路で受け取ったテキストを読み上げる。
-- **[tts_engine.py](tts_engine.py) / [irodori_engine.py](irodori_engine.py)** — TTSエンジン（Qwen3-TTS / Irodori-TTS）。`settings.json` の `tts_engine_type` で切替。
-- **[voice_manager.py](voice_manager.py)** — ボイスカード（`voices/<名前>/config.json`）の読み書き。
+- **[engine/irodori_v5_engine.py](engine/irodori_v5_engine.py)** — TTSエンジン（Irodori-TTS v5）。daemon がモデルを持ち、Voice Studio は [engine/remote_v5_engine.py](engine/remote_v5_engine.py) で daemon の `POST /synth` に生成を頼む。
+- **[voice/voice_manager.py](voice/voice_manager.py)** — ボイスカード（`voices/<名前>/config.json`）の読み書き。
 - **[app.py](app.py)** — Gradio の Voice Studio（ボイス作成・編集 UI、:7860）。
 - **[tray.py](tray.py)** — タスクトレイ常駐ランチャー。daemon・UI をまとめて管理。
 
@@ -36,5 +36,5 @@ daemon は次の3つの入口を持つ。いずれも受信テキストを `clea
 
 ## 環境メモ
 
-- Python 3.11 を想定（GUI・daemon の依存はこの環境に入れてある）。
+- Python 3.12 以上（Irodori-TTS v5 の要件）。開発環境は `pwsh scripts/setup_dev_env.ps1` で `.venv` に作る（torch 2.10 の CUDA 版に固定して依存を入れる）。
 - `output/` に生成WAVが溜まる。`gap.txt` / `nosplit.txt` / `firstcut.txt` / `pause.txt` は daemon の調整値の永続化ファイル（HTTP経由で変更すると書き換わる）。

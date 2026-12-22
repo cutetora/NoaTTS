@@ -1,13 +1,12 @@
-"""B. ボイスデザイン タブ (声の説明文から生成→キャラカード保存)。"""
+"""A. ボイスデザイン タブ (声の説明文から生成→キャラカード保存)。"""
 import gradio as gr
 
-from engine.tts_engine import TTSEngine
 from voice.voice_creation import gen_voice_design, save_voice_action, save_design_as_clone
 
 
 def build_design_tab():
-    # ── B. VoiceDesign ──
-    with gr.Tab("B. ボイスデザイン [Qwen3推奨]"):
+    # ── A. VoiceDesign ──
+    with gr.Tab("A. ボイスデザイン"):
         vd_audios = gr.State([])
         vd_seeds = gr.State([])
         # 生成時のテスト文/言語/声の説明。生成後に入力欄を編集しても、クローン保存の
@@ -16,11 +15,8 @@ def build_design_tab():
         with gr.Row():
             # 左カラム: 入力・操作・保存
             with gr.Column(scale=1):
-                with gr.Row():
-                    vd_lang = gr.Dropdown(
-                        choices=TTSEngine.LANGUAGES, value="Japanese", label="言語"
-                    )
-                    vd_num = gr.Slider(1, 5, value=3, step=1, label="生成数")
+                vd_lang = gr.State("Japanese")
+                vd_num = gr.Slider(1, 5, value=3, step=1, label="生成数")
                 vd_desc = gr.Textbox(
                     label="声の説明 (声の特徴を記述)",
                     placeholder="高めの声で可愛い感じの少女、元気でハキハキした話し方",

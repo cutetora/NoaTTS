@@ -1,6 +1,4 @@
 {
-  "tts_engine_type": "irodori",
-  "tts_model_size": "1.7B",
   "tts_device": "cuda:0",
   "default_language": "Japanese",
   "llm_provider": "claude",

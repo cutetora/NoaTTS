@@ -6,11 +6,10 @@ from daemon import runtime, tuning
 from .runtime import (
     PIPE_NAME, SAY_FILE, FLAG_PATH, VOICES_DIR, HTTP_HOST, HTTP_PORT,
     DAEMON_PID_PATH, CACHE_DIR, _stop_event, dispatch_speak, dispatch_dialogue, stop_speaking,
-    ENGINE_KIND,
 )
 
-# /health・GET /model で返すエンジン名。読み上げ設定の画面がこれでモデル一覧を切り替える
-ENGINE_LABEL = "v5" if ENGINE_KIND == "irodori_v5" else "v3"
+# /health・GET /model で返すエンジン名。Voice Studio が、v1 (Irodori v3) の daemon が残っていないか見分けるのに使う
+ENGINE_LABEL = "v5"
 from . import api_options as ao
 from .textproc import clean_text
 from .tuning import _set_gap, _set_nosplit, _set_firstcut, _set_tailpad

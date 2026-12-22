@@ -22,7 +22,7 @@ setlocal enabledelayedexpansion
 chcp 65001 >nul
 cd /d "%~dp0"
 
-if "%CUDA_TAG%"=="" set "CUDA_TAG=cu121"
+if "%CUDA_TAG%"=="" set "CUDA_TAG=cu128"
 set "DIST=dist\NoaTTS-portable"
 set "PYDIR=%DIST%\python"
 set "MODE=THIN"
@@ -30,7 +30,8 @@ if "%FULL%"=="1" set "MODE=FULL"
 
 REM relocatable Python (tkinter included). Update this URL from
 REM https://github.com/astral-sh/python-build-standalone/releases
-set "PBS_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20250115/cpython-3.11.11+20250115-x86_64-pc-windows-msvc-install_only.tar.gz"
+REM Irodori-TTS v5 needs Python 3.12 or newer.
+set "PBS_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20250529/cpython-3.12.10+20250529-x86_64-pc-windows-msvc-install_only.tar.gz"
 
 echo === NoaTTS portable build (MODE=%MODE% / CUDA=%CUDA_TAG%) ===
 echo.
@@ -50,11 +51,8 @@ if not exist "%PPY%" ( echo !!! Unexpected layout: %PPY% not found & pause & exi
 
 REM 2) FULL only: bundle torch + deps (THIN downloads them on first launch)
 if not "%MODE%"=="FULL" goto :skip_deps
-echo [torch] installing %CUDA_TAG% ... (several GB)
-"%PPY%" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/%CUDA_TAG%
-if errorlevel 1 ( echo !!! torch install failed. & pause & exit /b 1 )
-echo [deps] installing requirements.txt ...
-"%PPY%" -m pip install -r requirements.txt
+echo [deps] installing torch %CUDA_TAG% + requirements.txt ... (several GB)
+"%PPY%" install_deps.py %CUDA_TAG%
 if errorlevel 1 ( echo !!! dependency install failed. & pause & exit /b 1 )
 :skip_deps
 
@@ -64,7 +62,7 @@ echo [copy] copying app files...
 for %%d in (assets batch conf daemon engine presets ui voice voices) do (
   if exist "%%d" xcopy /e /i /q /y "%%d" "%DIST%\%%d" >nul
 )
-for %%f in (app.py config.py detect_cuda.py download_models.py llm_provider.py noa_launcher.py noa_tts_daemon.py tray.py tts_api_window.py webview_window.py verify_portable.py requirements.txt requirements-lite.txt README.md CHANGELOG.md NoaTTS.exe) do (
+for %%f in (app.py config.py detect_cuda.py download_models.py install_deps.py llm_provider.py noa_launcher.py noa_tts_daemon.py tray.py tts_api_window.py webview_window.py verify_portable.py requirements.txt README.md CHANGELOG.md NoaTTS.exe) do (
   if exist "%%f" copy /y "%%f" "%DIST%\" >nul
 )
 REM helper bats live in scripts\ (not at the top level)

@@ -2,7 +2,7 @@
 REM ============================================================
 REM  NoaTTS setup: winget installs Python/git -^> venv -^> deps
 REM  Target: Windows + NVIDIA GPU (CUDA 12.8 series)
-REM  For a different CUDA version, edit TORCH_INDEX below.
+REM  The CUDA build (cu128 / cu126) is picked automatically by detect_cuda.py.
 REM ============================================================
 setlocal enabledelayedexpansion
 chcp 65001 >nul
@@ -21,10 +21,8 @@ exit /b 1
 :gpu_ok
 echo [GPU] NVIDIA detected
 
-set "PY_VER=3.11"
+set "PY_VER=3.12"
 set "VENV_DIR=venv"
-REM PyTorch for CUDA 12.8. Other CUDA: https://pytorch.org/get-started/locally/
-set "TORCH_INDEX=https://download.pytorch.org/whl/cu128"
 
 echo.
 echo === NoaTTS setup ===
@@ -50,7 +48,7 @@ exit /b 0
 :git_ok
 echo [git] OK
 
-REM --- 2. Python 3.11 check / install --------------------------
+REM --- 2. Python 3.12 check / install (Irodori-TTS v5 needs 3.12+) --------------------------
 py -%PY_VER% -c "" >nul 2>&1
 if not errorlevel 1 goto :py_ok
 echo [Python %PY_VER%] not found. Trying to install via winget ...
@@ -58,11 +56,11 @@ where winget >nul 2>&1
 if not errorlevel 1 goto :py_winget
 echo.
 echo !!! winget is not available. Please install Python %PY_VER% manually:
-echo     https://www.python.org/downloads/release/python-3119/
+echo     https://www.python.org/downloads/release/python-31210/
 pause
 exit /b 1
 :py_winget
-winget install --id Python.Python.3.11 -e --source winget --accept-package-agreements --accept-source-agreements
+winget install --id Python.Python.3.12 -e --source winget --accept-package-agreements --accept-source-agreements
 echo [Python %PY_VER%] installed. Close this window and run setup.bat again so PATH refreshes.
 pause
 exit /b 0
@@ -87,33 +85,20 @@ REM --- 4. pip upgrade ------------------------------------------
 echo [pip] Upgrading ...
 "%VPY%" -m pip install --upgrade pip
 
-REM --- detect CUDA and auto-select TORCH_INDEX ----------------
-REM  GPU の対応 CUDA を nvidia-smi から検出し、合う PyTorch ホイールを選ぶ。
-REM  (検出失敗時は cu128 にフォールバック。手動で上書きしたい場合は上の TORCH_INDEX を編集)
+REM --- detect CUDA (cu128 / cu126) -------------------------------
 for /f "delims=" %%i in ('"%VPY%" detect_cuda.py 2^>nul') do set "CUDA_TAG=%%i"
 if "%CUDA_TAG%"=="" set "CUDA_TAG=cu128"
 if /I "%CUDA_TAG%"=="none" set "CUDA_TAG=cu128"
-set "TORCH_INDEX=https://download.pytorch.org/whl/%CUDA_TAG%"
-echo [PyTorch] Auto-detected CUDA tag: %CUDA_TAG%
+if /I "%CUDA_TAG%"=="old" echo !!! NVIDIA driver is too old (CUDA 12.6+ required). Update it: https://www.nvidia.com/Download/index.aspx
+if /I "%CUDA_TAG%"=="old" set "CUDA_TAG=cu126"
+echo [PyTorch] CUDA tag: %CUDA_TAG%
 
-REM --- 5. PyTorch (CUDA) ---------------------------------------
+REM --- 5. torch (CUDA) + requirements, torch pinned ------------
 echo.
-echo [PyTorch] Installing CUDA build of torch / torchaudio
-echo           index: %TORCH_INDEX%
-echo           For a different CUDA version, edit TORCH_INDEX in setup.bat
-"%VPY%" -m pip install torch torchaudio --index-url %TORCH_INDEX%
-if not errorlevel 1 goto :torch_ok
-echo !!! Failed to install PyTorch. Check your CUDA version / network.
-pause
-exit /b 1
-:torch_ok
-
-REM --- 6. requirements -----------------------------------------
-echo.
-echo [deps] Installing requirements.txt ...
-"%VPY%" -m pip install -r requirements.txt
+echo [deps] Installing torch (%CUDA_TAG%) and requirements.txt ...
+"%VPY%" install_deps.py %CUDA_TAG%
 if not errorlevel 1 goto :deps_ok
-echo !!! Failed to install dependencies.
+echo !!! Failed to install dependencies. Check git / network.
 pause
 exit /b 1
 :deps_ok

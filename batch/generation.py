@@ -54,36 +54,26 @@ def _normalize_script_df(df_data) -> pd.DataFrame:
 
 
 def _retry_instruct_for(attempt: int, instruct: str, emotion: str, row_no: int) -> str:
-    """リトライ段階に応じて instruct を段階的に短縮する (2回目=感情のみ / 3回目=空)。"""
+    """リトライ段階に応じて instruct を段階的に短縮する (2回目=感情のみ / 3回目=空)。
+    v5 は instruct を生成に使わない (声はカード、感情は caption) ので、実際に効くのはリトライ時の seed の変更。"""
     if attempt == 2:
         retry_instruct = emotion if emotion else ""
-        monitor.log_step(f"行{row_no} リトライ2: instruct→感情のみ [{retry_instruct}]")
+        monitor.log_step(f"行{row_no} リトライ2: seed を変えて再生成")
         return retry_instruct
     if attempt == 3:
-        monitor.log_step(f"行{row_no} リトライ3: instruct→空")
+        monitor.log_step(f"行{row_no} リトライ3: seed を変えて再生成")
         return ""
     return instruct
 
 
 def _load_clone_settings(vc, clone_stable: bool, warn_once: bool):
-    """クローン安定化用の promptキャッシュ(.pt/.pkl両対応)と temperature を解決する。"""
+    """クローン安定化の設定を解決する。返す clone_prompt は常に None、temperature は v5 では使われない。
+    効くのは _resolve_seed の seed 固定。"""
     clone_prompt = None
     clone_temp = -1.0
     if clone_stable and vc.voice_type == "clone":
         clone_temp = vc.clone_temperature if vc.clone_temperature > 0 else 0.3
-        if vc.clone_prompt_path and os.path.exists(vc.clone_prompt_path):
-            if vc.clone_prompt_path.endswith(".pt"):
-                # Irodori の latentキャッシュ: パス文字列のまま engine に渡す
-                # (engine 側で ref_latent として読む。pickle.load すると壊れる)
-                clone_prompt = vc.clone_prompt_path
-            else:
-                # Qwen3 等の pickle キャッシュ
-                import pickle
-                with open(vc.clone_prompt_path, "rb") as f:
-                    clone_prompt = pickle.load(f)
-        else:
-            if warn_once:
-                monitor.log_step(f"⚠️ {vc.name}: promptキャッシュなし。クローンボイス調整タブで「Promptを抽出してキャッシュ」を実行してください")
+        # v1 のカードの clone_prompt キャッシュは読まない (.pkl は Qwen3 のクラスが無いと unpickle で落ちる)
         # Force fixed seed for clone stability (use 42 if not set)
         if vc.seed < 0:
             if warn_once:
@@ -102,7 +92,7 @@ def _resolve_seed(vc, clone_stable: bool, attempt: int) -> int:
 
 
 def _resolve_clone_caption(vc, emotion: str) -> str:
-    """クローン(Irodori)の感情caption を組み立てる。
+    """クローンの感情caption (v5 の Style caption) を組み立てる。
     ボイスカードの既定感情(default_caption) を基底に、台本の「感情」列を重ねる。
     custom/design では使われない (エンジン側が clone 型のみ caption を反映)。"""
     base = (getattr(vc, "default_caption", "") or "").strip()
@@ -311,8 +301,7 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
             instruction = str(row["Qwen3TTSシステムプロンプト"]).strip()
 
             # Build instruct (attribute > emotion > instruction)
-            # エンジンごとに書式が違う(Qwen3=指示文/Irodori=カンマ区切りcaption)ため
-            # ロード中エンジンのクラスの build_instruct を使う
+            # NG レポートに残すための文。v5 の生成には使わない (列名は v1 の台本との互換で残している)
             instruct = type(eng).build_instruct(attribute, emotion, instruction, cfg.instruct_template)
 
             # Save full generation context for NG analysis
@@ -340,8 +329,7 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
                     clone_prompt, clone_temp = _load_clone_settings(vc, clone_stable, warn_once=(i == 0))
                     use_seed = _resolve_seed(vc, clone_stable, attempt)
 
-                    # Irodoriクローンは「感情」列+ボイス既定感情を caption として乗せる
-                    # (Qwen3 では engine 側で無視され、従来どおり retry_instruct が効く)
+                    # クローンは「感情」列+ボイス既定感情を caption (v5 の Style caption) として乗せる
                     row_caption = _resolve_clone_caption(vc, emotion)
                     t0 = time.time()
                     wav, sr = _generate_row_audio(

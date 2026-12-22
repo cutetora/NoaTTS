@@ -107,7 +107,7 @@
   <span><i style="background:var(--c-text)"></i>text_utils.py</span>
   <span><i style="background:var(--c-preset)"></i>preset_manager.py</span>
   <span><i style="background:var(--c-daemon)"></i>noa_tts_daemon.py</span>
-  <span><i style="background:var(--c-tts)"></i>tts_engine / irodori_engine</span>
+  <span><i style="background:var(--c-tts)"></i>irodori_v5_engine / remote_v5_engine</span>
   <span><i style="background:var(--c-vm)"></i>voice_manager.py</span>
   <span><i style="background:var(--c-audio)"></i>audio_utils.py</span>
   <span><i style="background:var(--c-cfg)"></i>config.py</span>
@@ -125,9 +125,9 @@
       </div>
       <div class="arrow">▼ 呼び出し</div>
       <div class="row2">
-        <div class="blk m-ui" data-d='["ui_voice_create/ パッケージ (custom_tab/design_tab/clone_tab/tuning_panel/tuning_logic)","build_custom_tab / build_design_tab / build_clone_tab / build_tuning_panel","ボイス作成タブのUI部品とその場の配線。1ブロック=1関数。外に見せる部品は vc_ref_text / tune_temp / tune_extract_btn の3つだけ。旧ボイス一覧は調整パネルに統合。","→ voice_creation (ロジック) / engine_control (vm,cfg,engine)"]'>
+        <div class="blk m-ui" data-d='["ui_voice_create/ パッケージ (design_tab/clone_tab/tuning_panel/tuning_logic)","build_design_tab / build_clone_tab / build_tuning_panel","ボイス作成タブのUI部品とその場の配線。1ブロック=1関数。旧ボイス一覧は調整パネルに統合。","→ voice_creation (ロジック) / engine_control (vm,cfg,engine)"]'>
           <span class="badge b-ui">ui_voice_create/</span><span class="t">ボイス作成タブUI</span>
-          <span class="fn">5ビルダー関数</span>
+          <span class="fn">3ビルダー関数</span>
         </div>
         <div class="blk m-batch" data-d='["batch/ パッケージ (state/checks/script_io/generation/results)","run_batch_generation / load_script_file / check_row / regenerate_row / export_* / generate_ng_report","セリフ一括生成ドメイン一式。生成キャッシュ(generated_audio等)もここのモジュール状態。","→ engine_control / text_utils / audio_utils"]'>
           <span class="badge b-batch">batch</span><span class="t">一括生成ドメイン</span>
@@ -162,9 +162,9 @@
     <div class="col">
       <h2>共通ライブラリ層</h2>
       <div class="row2">
-        <div class="blk m-tts" data-d='["tts_engine.py (247行) / irodori_engine.py (270行)","generate_for_script_row / generate_voice_clone / generate_voice_design / build_instruct / unload","2つのTTSエンジン。同一インターフェース(ダックタイピング)で、settings.json の tts_engine_type で切替。Irodoriは latent(.pt)キャッシュ、Qwen3は pickle(.pkl)キャッシュ。build_instruct の書式もエンジン毎に違う(type(eng)経由で呼ぶ)。","engine_control.get_engine() が生成。daemonはIrodori直結"]'>
-          <span class="badge b-tts">engines</span><span class="t">TTSエンジン×2 (Qwen3 / Irodori)</span>
-          <span class="fn">同一IF・切替式</span>
+        <div class="blk m-tts" data-d='["engine/irodori_v5_engine.py / engine/remote_v5_engine.py","generate_for_script_row / generate_voice_clone / generate_voice_design / _synthesize","Irodori-TTS v5。モデルは daemon の IrodoriV5Engine だけが持つ (読み上げは MF、ボイスデザインの時だけ元モデルを追加で読む)。Voice Studio は RemoteV5Engine で daemon の POST /synth に生成を頼み、VRAM を二重に使わない。感情絵文字は Style caption に置き換える。","engine_control.get_engine() が RemoteV5Engine を返す。daemon は IrodoriV5Engine 直結"]'>
+          <span class="badge b-tts">engines</span><span class="t">TTSエンジン (Irodori-TTS v5)</span>
+          <span class="fn">daemon が保持・Studio は /synth 経由</span>
         </div>
         <div class="blk m-vm" data-d='["voice_manager.py (117行)","VoiceConfig / VoiceManager (save_voice / load_voice / list_voices / delete_voice)","ボイスカード(voices/<名>/config.json)の読み書き。絶対パスはロード時にフォルダ基準で解決し直す。","UI側もdaemon側も同じ voices/ を読む(資産共有の要)"]'>
           <span class="badge b-vm">voice_manager</span><span class="t">ボイスカード管理</span>
@@ -174,13 +174,13 @@
         <div class="blk m-audio" data-d='["audio_utils.py (243行)","trim_silence / trim_interior_pauses / adjust_speed / check_voice_gender / check_speech_content / voicevox_notify","音声後処理(無音除去・ポーズ詰め・話速)と品質チェック(F0性別推定・Whisper large-v3 によるセリフ照合)。","UI側・daemon側の両方から使用"]'>
           <span class="badge b-audio">audio_utils</span><span class="t">音声処理・チェック</span>
         </div>
-        <div class="blk m-cfg" data-d='["config.py (38行)","AppConfig (load / save)","settings.json の読み書き。tts_engine_type / tts_device / 各ディレクトリ等。","engine_control が cfg として保持。daemonは読まない(Irodori固定)"]'>
+        <div class="blk m-cfg" data-d='["config.py","AppConfig (load / save)","settings.json の読み書き。irodori_v5_checkpoint (読み上げモデル) / ui_idle_unload_sec (ボイスデザイン用モデルを外すまでの秒) / 各ディレクトリ等。知らないキーは読み捨てる。","engine_control が cfg として保持。daemon は使用モデルの読み書きに使う"]'>
           <span class="badge b-cfg">config</span><span class="t">設定 (settings.json)</span>
         </div>
       </div>
 
       <h2 style="margin-top:22px">読み上げデーモンプロセス (:7870)</h2>
-      <div class="blk m-daemon" data-d='["noa_tts_daemon.py (起動口) + daemon/ パッケージ (runtime/textproc/tuning/player/worker/servers/panel_html/main)","TTSWorker / pipe_server / file_watcher / http_server / StreamPlayer / clean_text","UIとは別プロセス。Irodoriモデルを VRAM 常駐させ、HTTP/ファイル監視/named pipe の3経路で受けたテキストを即読み上げ。詳細は「読み上げデーモン」タブ。","→ irodori_engine / voice_manager / audio_utils (UIプロセスとは資産のみ共有)"]'>
+      <div class="blk m-daemon" data-d='["noa_tts_daemon.py (起動口) + daemon/ パッケージ (runtime/textproc/tuning/player/worker/servers/panel_html/main)","TTSWorker / pipe_server / file_watcher / http_server / StreamPlayer / clean_text","UIとは別プロセス。Irodori-TTS v5 のモデルを VRAM 常駐させ、HTTP/ファイル監視/named pipe の3経路で受けたテキストを即読み上げ。Voice Studio の生成 (POST /synth) も引き受ける。詳細は「読み上げデーモン」タブ。","→ irodori_v5_engine / voice_manager / audio_utils"]'>
         <span class="badge b-daemon">noa_tts_daemon</span><span class="t">常駐読み上げデーモン</span>
         <span class="fn">3経路受信 → 即時再生 (詳細は専用タブ)</span>
       </div>
@@ -212,21 +212,17 @@
   </div>
 
   <div class="grp"><span class="gt">サブタブ (gr.Tabs)</span>
-    <div class="blk m-ui" data-d='["ui_voice_create.py","build_custom_tab()","A. カスタムボイス[Qwen3専用]。内蔵スピーカー×言語×指示でサンプル生成→保存。","ロジック: voice_creation.gen_custom_voice / save_voice_action"]'>
-      <span class="badge b-ui">ui_voice_create</span><span class="t">A. カスタムボイス</span>
-      <span class="fn">build_custom_tab() → gen_custom_voice / save_voice_action</span>
-    </div>
-    <div class="blk m-ui" data-d='["ui_voice_create.py","build_design_tab()","B. ボイスデザイン[Qwen3推奨]。声の説明文からサンプル生成(シード付き)→キャラカード保存。","ロジック: voice_creation.gen_voice_design / save_voice_action"]'>
-      <span class="badge b-ui">ui_voice_create</span><span class="t">B. ボイスデザイン</span>
+    <div class="blk m-ui" data-d='["ui_voice_create/design_tab.py","build_design_tab()","A. ボイスデザイン。声の説明文からサンプル生成(シード付き)→キャラカード保存、またはクローンカードとして保存。生成は daemon が v5 の元モデルで行う。","ロジック: voice_creation.gen_voice_design / save_voice_action / save_design_as_clone"]'>
+      <span class="badge b-ui">ui_voice_create</span><span class="t">A. ボイスデザイン</span>
       <span class="fn">build_design_tab() → gen_voice_design / save_voice_action</span>
     </div>
-    <div class="blk m-ui" data-d='["ui_voice_create.py","build_clone_tab() → return vc_ref_text","C. ボイスクローン[両エンジン対応]。参照音声+書き起こしでクローン生成。BGM除去(Demucs)付き。ref_text欄はIrodoriでは非表示(エンジン切替で変わるため設定タブに部品を返している)。","ロジック: voice_creation.gen_voice_clone / remove_bgm / save_voice_action"]'>
-      <span class="badge b-ui">ui_voice_create</span><span class="t">C. ボイスクローン</span>
-      <span class="fn">build_clone_tab() → gen_voice_clone / remove_bgm ｜ 返却: vc_ref_text</span>
+    <div class="blk m-ui" data-d='["ui_voice_create/clone_tab.py","build_clone_tab()","B. ボイスクローン。参照音声だけでクローン生成 (書き起こしは不要)。BGM除去(Demucs)付き。","ロジック: voice_creation.gen_voice_clone / remove_bgm / save_voice_action"]'>
+      <span class="badge b-ui">ui_voice_create</span><span class="t">B. ボイスクローン</span>
+      <span class="fn">build_clone_tab() → gen_voice_clone / remove_bgm</span>
     </div>
-    <div class="blk m-ui" data-d='["ui_voice_create.py","build_tuning_panel() → return (tune_temp, tune_extract_btn)","保存済みボイス調整(旧433行の最大ブロック)。seed/話速/Temperature/promptキャッシュを調整して試聴・5シード探索・喜怒哀楽4種など。試聴系5関数は clone_prompt の .pt/.pkl 両対応。","vm/get_engine/monitor を直接使用 (engine_control)"]'>
+    <div class="blk m-ui" data-d='["ui_voice_create/tuning_panel.py + tuning_logic.py","build_tuning_panel()","保存済みボイス調整(最大ブロック)。seed/話速/ポーズ/既定感情を調整して試聴・5シード探索・喜怒哀楽4種など。","vm/get_engine/monitor を直接使用 (engine_control)"]'>
       <span class="badge b-ui">ui_voice_create</span><span class="t">保存済みボイス調整 (最大ブロック)</span>
-      <span class="fn">build_tuning_panel() ｜ 返却: tune_temp, tune_extract_btn</span>
+      <span class="fn">build_tuning_panel()</span>
     </div>
   </div>
 
@@ -271,12 +267,9 @@
   <div class="blk m-mascot" data-d='["app.py (UI) + mascot.py (JS)","set_noa_visible チェックボックス","マスコット(ノア)の表示/非表示。状態は localStorage に保存され、mascot.js が参照。","「消す」遊びで消したノアの復活もここ"]'>
     <span class="badge b-mascot">mascot</span><span class="t">マスコット表示 ON/OFF</span>
   </div>
-  <div class="blk m-app" data-d='["app.py","save_settings() → engine_control.cfg.save() / _refresh_engine_dependent()","TTS設定。エンジン(qwen3/irodori)・モデルサイズ・言語・instructテンプレート。保存するとエンジン差し替え(ec.engine=None→次回生成で再ロード)し、エンジン依存UIを一括更新。","越境配線: vc_ref_text(クローン欄) / tune_temp / tune_extract_btn(調整パネル) ← ui_voice_create のビルダー返却値"]'>
-    <span class="badge b-app">app.py</span><span class="t">TTS設定 (エンジン切替)</span>
-    <span class="fn">save_settings() → _refresh_engine_dependent() が他タブ3部品を更新</span>
-  </div>
-  <div class="blk m-engine" data-d='["engine_control.py","unload_engine_action() (UIのlambdaは ec.engine を確認して呼ぶ)","モデル管理。全モデルをアンロードしてVRAM解放。次回生成時に自動再ロード。","トレイの「モデル退避」と同じ仕組み"]'>
-    <span class="badge b-engine">engine_control</span><span class="t">モデル管理 (VRAM解放)</span>
+  <div class="blk m-app" data-d='["app.py","refresh_model_catalog() / check_model_updates() / download_selected_model() / use_selected_model()","モデル管理。v5 のモデル一覧 (engine/models_catalog.py)・ダウンロード・更新確認・使用モデルの切替。切替は daemon の POST /model に送り、daemon 停止中は settings.json だけ書き換える。","→ engine/models_catalog.py / daemon の /model"]'>
+    <span class="badge b-app">app.py</span><span class="t">モデル管理</span>
+    <span class="fn">use_selected_model() → daemon の /model</span>
   </div>
 </section>
 
@@ -300,13 +293,13 @@
     <span class="badge b-daemon">daemon</span><span class="t">テキスト整形 → 文分割</span>
     <span class="fn">clean_text() / _split_sentences() (nosplit/firstcut)</span>
   </div>
-  <div class="blk m-daemon" data-d='["daemon/worker.py + daemon/player.py","TTSWorker.speak() — producer(生成スレッド) + StreamPlayer(再生)","文ごとに生成しながら、出来た順に連続ストリーム再生。デバイスを開きっぱなしにするので文間の継ぎ目ノイズなし。文間は gap 秒の無音。キャンセルは50ms粒度で即時。","生成: TTSWorker._generate_one → irodori_engine。後処理: trim_silence/ポーズ詰め/話速(audio_utils)"]'>
+  <div class="blk m-daemon" data-d='["daemon/worker.py + daemon/player.py","TTSWorker.speak() — producer(生成スレッド) + StreamPlayer(再生)","文ごとに生成しながら、出来た順に連続ストリーム再生。デバイスを開きっぱなしにするので文間の継ぎ目ノイズなし。文間は gap 秒の無音。キャンセルは50ms粒度で即時。","生成: TTSWorker._generate_one → irodori_v5_engine。後処理: trim_silence/ポーズ詰め/話速(audio_utils)"]'>
     <span class="badge b-daemon">daemon</span><span class="t">生成+ストリーム再生 (並行パイプライン)</span>
     <span class="fn">TTSWorker.speak() / StreamPlayer</span>
   </div>
   <div class="row2">
-    <div class="blk m-tts" data-d='["irodori_engine.py","IrodoriEngine (daemonは直接生成・cuda:0固定)","モデルをVRAM常駐。クローンは latentキャッシュ(.pt)を ref_latent として渡し、毎回のエンコードを省略して高速化。","daemonは settings.json を読まず Irodori 固定"]'>
-      <span class="badge b-tts">irodori_engine</span><span class="t">TTS生成 (VRAM常駐)</span>
+    <div class="blk m-tts" data-d='["engine/irodori_v5_engine.py","IrodoriV5Engine (daemonは直接生成・cuda:0固定)","v5 の MF モデルを VRAM 常駐。クローンは参照音声をそのまま渡し、エンコード結果はランタイムがファイルごとにメモリに持つ。デザイン声はカードの sample.wav を参照にして読む。ボイスデザインの時だけ元モデルを追加で読み、使わなくなったら外す (TTSWorker._get_design_engine)。","使用モデルは settings.json の irodori_v5_checkpoint"]'>
+      <span class="badge b-tts">irodori_v5_engine</span><span class="t">TTS生成 (VRAM常駐)</span>
     </div>
     <div class="blk m-vm" data-d='["voice_manager.py","VoiceManager.load_voice() (TTSWorker._load_voice_card)","ボイスカード読込。HTTP /voice で実行中に切替可能。現在ボイスは _active_voice.txt に書き出し(トレイがアイコン切替に使う)。","UIで作ったボイスがそのまま使える(voices/共有)"]'>
       <span class="badge b-vm">voice_manager</span><span class="t">ボイス読込/切替</span>

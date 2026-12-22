@@ -3,7 +3,7 @@
 UI (app.py の設定タブ) から呼ばれる。HuggingFace 依存のロジックはここに集約し、
 失敗時は必ずフォールバック (固定リストのみ表示) して UI に例外を漏らさない。
 
-モデルの出どころは2系統:
+扱うのは Irodori-TTS v5 のモデルだけ。モデルの出どころは2系統:
   - VERIFIED  : 動作確認済み (推奨)。コードに固定で定義。
   - HF 動的   : HuggingFace を検索して取得。「動作未確認・β」として区別。
 """
@@ -14,81 +14,31 @@ from dataclasses import dataclass
 class ModelEntry:
     repo_id: str
     label: str          # 表示名
-    engine: str         # "irodori" | "qwen3"
-    role: str           # "main" | "voicedesign" | "custom" | "clone"
     verified: bool      # True=動作確認済み(推奨) / False=β(動作未確認)
 
 
 # ── 動作確認済みモデル (推奨) ─────────────────────────────
-# 真実の源は各エンジンのクラス定数。二重管理を避けるためそこから組み立てる。
-def _verified_entries() -> list[ModelEntry]:
-    entries: list[ModelEntry] = []
-    try:
-        from engine.irodori_engine import IrodoriEngine
-        entries.append(ModelEntry(
-            IrodoriEngine.DEFAULT_CHECKPOINT,
-            "Irodori 500M v3 (読み上げ本体)", "irodori", "main", True))
-        entries.append(ModelEntry(
-            IrodoriEngine.VOICEDESIGN_CHECKPOINT,
-            "Irodori 600M v3 VoiceDesign", "irodori", "voicedesign", True))
-        entries.append(ModelEntry(
-            IrodoriEngine.LIGHT_CHECKPOINT,
-            "Irodori 500M v3 int4 (軽量・約1.5GB)", "irodori", "main", True))
-    except Exception:
-        pass
-    try:
-        from engine.irodori_v5_engine import IrodoriV5Engine
-        entries.append(ModelEntry(
-            IrodoriV5Engine.DEFAULT_CHECKPOINT,
-            "Irodori v5 Small MF (速い・既定)", "irodori_v5", "main", True))
-        entries.append(ModelEntry(
-            IrodoriV5Engine.ORIGINAL_CHECKPOINT,
-            "Irodori v5 Small (元モデル・声の説明文も読める)", "irodori_v5", "main", True))
-    except Exception:
-        pass
-    try:
-        from engine.tts_engine import TTSEngine
-        seen = set()
-        for role, sizes in TTSEngine.MODEL_MAP.items():
-            for size, repo in sizes.items():
-                if repo in seen:
-                    continue
-                seen.add(repo)
-                entries.append(ModelEntry(
-                    repo, f"Qwen3 {size} ({role})", "qwen3", role, True))
-    except Exception:
-        pass
-    return entries
-
-
-def verified_for(engine_type: str) -> list[ModelEntry]:
-    """指定エンジンの動作確認済みモデル一覧。"""
-    return [e for e in _verified_entries() if e.engine == engine_type]
+def verified_entries() -> list[ModelEntry]:
+    from engine.irodori_v5_engine import IrodoriV5Engine
+    return [
+        ModelEntry(IrodoriV5Engine.DEFAULT_CHECKPOINT, "Irodori v5 Small MF (速い・既定)", True),
+        ModelEntry(IrodoriV5Engine.ORIGINAL_CHECKPOINT,
+                   "Irodori v5 Small (元モデル・声の説明文も読める)", True),
+    ]
 
 
 # ── HuggingFace 動的取得 (β・動作未確認) ──────────────────
-# エンジンごとの検索条件 (author, search)。
-_HF_SEARCH = {
-    "irodori": ("Aratako", "Irodori-TTS"),
-    "qwen3": ("Qwen", "Qwen3-TTS"),
-}
-
-
-def fetch_hf_candidates(engine_type: str, limit: int = 20) -> list[ModelEntry]:
-    """HF を検索して候補を返す。動作確認済みと重複するものは除外。
+def fetch_hf_candidates(limit: int = 20) -> list[ModelEntry]:
+    """HF を検索して v5 の候補を返す。動作確認済みと重複するものは除外。
     ネット不通/API失敗時は空リストを返す (UI は固定リストのみ表示)。"""
-    cond = _HF_SEARCH.get(engine_type)
-    if not cond:
-        return []
-    author, search = cond
     try:
         from huggingface_hub import list_models
-        verified_ids = {e.repo_id for e in verified_for(engine_type)}
+        verified_ids = {e.repo_id for e in verified_entries()}
         out: list[ModelEntry] = []
-        for m in list_models(author=author, search=search, limit=limit):
+        for m in list_models(author="Aratako", search="Irodori-TTS-v5", limit=limit):
             if m.id in verified_ids:
                 continue
-            out.append(ModelEntry(m.id, m.id, engine_type, "main", False))
+            out.append(ModelEntry(m.id, m.id, False))
         return out
     except Exception:
         return []
@@ -150,11 +100,11 @@ def download_model(repo_id: str):
 
 
 # ── UI 表示用のまとめ ─────────────────────────────────────
-def list_for_ui(engine_type: str, include_hf: bool = False) -> list[ModelEntry]:
+def list_for_ui(include_hf: bool = False) -> list[ModelEntry]:
     """UI 表示用のモデル一覧。verified を先に、HF候補(β)を後ろに。"""
-    entries = list(verified_for(engine_type))
+    entries = verified_entries()
     if include_hf:
-        entries += fetch_hf_candidates(engine_type)
+        entries += fetch_hf_candidates()
     return entries
 
 

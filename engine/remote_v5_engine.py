@@ -1,8 +1,8 @@
-"""Voice Studio から Irodori-TTS v5 を使うためのエンジン (TTSEngine 互換の呼び方)。
+"""Voice Studio の生成エンジン。生成は読み上げ daemon の POST /synth に頼む。
 
-v5 は transformers 5 系が要り、スタジオの環境 (Qwen3-TTS / Irodori v3 が 4 系に固定) に載らない。
-そこで生成は読み上げ daemon (v5 の環境で動いている) の POST /synth に頼む。モデルは daemon が持つので、
-スタジオ側で VRAM は使わない。daemon が止まっている時は v3 に切り替えずエラーにする (声が混ざるため)。
+モデル (Irodori-TTS v5) は daemon が 1 つだけ持ち、スタジオ側では読み込まない (VRAM を二重に使わないため)。
+daemon が止まっている時は DaemonUnavailable を出す。呼び方 (generate_* の引数) は v1 のエンジンと同じにしてあり、
+v5 で使わない引数 (ref_text・voice_clone_prompt・temperature など) は受け取って捨てる。
 """
 import io
 import json
@@ -57,9 +57,6 @@ class RemoteV5Engine:
     def unload(self, voice_type: str | None = None):
         """モデルは daemon の持ち物なので、スタジオからは外さない。"""
 
-    def release_vd(self):
-        pass
-
     # ── 生成 ──
 
     def _synth(self, text: str, *, timeout: float = 300.0, **fields) -> tuple[np.ndarray, int]:
@@ -92,7 +89,7 @@ class RemoteV5Engine:
     def generate_voice_clone(self, text: str, language: str = "Japanese", ref_audio: str = "",
                              ref_text: str = "", voice_clone_prompt=None, temperature: float = -1.0,
                              seed: int = -1, clone_caption: str = "") -> list[tuple[np.ndarray, int]]:
-        """ref_text・voice_clone_prompt (v3 の latent キャッシュ)・temperature は v5 では使わない。"""
+        """ref_text・voice_clone_prompt・temperature は v5 では使わない。"""
         return [self._synth(text, voice_type="clone", ref_audio=ref_audio or "",
                             seed=self._seed(seed), style_caption=clone_caption or "")]
 
@@ -110,7 +107,7 @@ class RemoteV5Engine:
 
     def generate_custom_voice(self, text: str, language: str = "Japanese", speaker: str = "",
                               instruct: str = "", num_samples: int = 1) -> list[tuple[np.ndarray, int]]:
-        """v5 に話者プリセットは無いので、参照なしで作る (v3 の Irodori と同じ扱い)。"""
+        """v1 の Qwen3 カスタムボイスのカード用。v5 に話者プリセットは無いので、参照なしで作る。"""
         return [self._synth(text, voice_type="custom", seed=self._seed(-1)) for _ in range(int(num_samples))]
 
     def generate_for_script_row(self, voice_type: str, text: str, language: str = "Japanese",
@@ -126,10 +123,10 @@ class RemoteV5Engine:
 
     @staticmethod
     def build_instruct(attribute: str, emotion: str, instruction: str, template: str) -> str:
-        """声の説明文を組み立てる (IrodoriEngine.build_instruct と同じ)。"""
+        """属性・感情・指示を「、」でつないだ文を返す (一括生成の NG レポート用。v5 の生成には使わない)。"""
         return "、".join(p.strip() for p in (attribute, emotion, instruction) if p and p.strip())
 
     def extract_clone_prompt(self, ref_audio: str, ref_text: str):
-        """v5 は v3 の clone_prompt.pt を使わない。参照音声のパスを返すとカードには何も書かれない。"""
+        """v5 は prompt キャッシュを使わない。参照音声のパスを返すとカードには何も書かれない。"""
         return ref_audio
 

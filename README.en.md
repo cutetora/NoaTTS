@@ -2,7 +2,7 @@
 [![Downloads](https://img.shields.io/github/downloads/cutetora/NoaTTS/total?color=success)](https://github.com/cutetora/NoaTTS/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6)](#)
-[![Engine](https://img.shields.io/badge/engine-Irodori--TTS%20%7C%20Qwen3--TTS-8A2BE2)](#)
+[![Engine](https://img.shields.io/badge/engine-Irodori--TTS%20v5-8A2BE2)](#)
 <div align="left">
   <img src="https://count.getloli.com/get/@cutetora-noatts?theme=moebooru" alt="visitors" height="32">
 </div>
@@ -11,13 +11,17 @@
 
 # NoaTTS
 
+### A Windows app that lets you use Irodori-TTS with no Python and no commands.
+> 🙏 The speech synthesis model is [**Irodori-TTS**](https://github.com/Aratako/Irodori-TTS) v5 (by Aratako).
+> **NoaTTS is an app that makes it "easy to use."**
+
 **A local Japanese TTS that lets your characters speak in the voice you choose.** Type some text, and it reads it aloud in the voice you created.
 **Everything runs entirely on your own PC** (the generated audio is never sent anywhere).
 The tricky settings? The mascot "Noa" walks you through them right on screen.
 
 <p align="center"><img src="assets/mascot.png" alt="Mascot Noa" height="150"></p>
 
-> ✅ **30-second "can I use it?" check**: Does your PC have an **NVIDIA (GeForce / RTX) graphics card**?
+> ✅ **30-second "can I use it?" check**: Does your PC have an **NVIDIA (GeForce / RTX) graphics card** (6GB+ VRAM)?
 > If it does, it'll most likely run. If it doesn't (e.g. only the integrated graphics of a laptop), it unfortunately won't work.
 > **Windows** is recommended for the OS. **An internet connection is only needed for the first-time setup** (it runs offline after that).
 
@@ -27,7 +31,7 @@ The tricky settings? The mascot "Noa" walks you through them right on screen.
 
 | Version | Highlights |
 |---|---|
-| **v1.5.0** | **Irodori-TTS v5 support** (experimental, source installs only). Read-aloud and the Voice Studio can both generate with v5, including voice design ([details](#irodori-v5)) |
+| **v2.0.0** | **Runs on Irodori-TTS v5 alone.** Read-aloud is faster (about 1 s per sentence), and voice design also uses v5. Qwen3-TTS, Irodori v3 and Lightweight mode have been removed ([details](#irodori-v5) · [notes on updating from v1](#upgrade-v2)) |
 | **v1.4.2** | README refresh (this section and the Design → Clone card guide) |
 | **v1.4.1** | **Update in place with the installer.** You can update while the app is running; your voices, settings and reading-dictionary edits are kept |
 | **v1.4.0** | **Save a designed voice straight as a clone card** ([guide](#design-to-clone)) / **voice cleanup with a trash bin** / unified read-aloud API options |
@@ -37,6 +41,17 @@ See [CHANGELOG.md](CHANGELOG.md) and [Releases](https://github.com/cutetora/NoaT
 > **How to update**
 > - **Installer version**: just run the new `NoaTTS-Setup.exe` (the app may stay running). Your voices and settings are kept.
 > - **Portable ZIP version**: quit the app and **extract over** your current folder. Your voices and settings are kept. If you have added entries to the reading dictionary (`conf/reading_dict.json`), back it up first (it is overwritten).
+>   **Do not extract v2 over a v1 folder** (see the notes below).
+
+<a id="upgrade-v2"></a>
+
+> **⚠️ Updating from v1 to v2.0.0**
+> - The bundled Python has changed from 3.11 to 3.12. **On the first launch, the libraries (about 4GB) and the model (about 4.5GB) are installed again.**
+> - **Installer version**: just run `NoaTTS-Setup.exe`; it removes the old Python automatically and reinstalls.
+> - **ZIP version**: **extract to a new folder**, then copy `voices\` and `conf\settings.json` (and `conf\reading_dict.json` if you added entries) from the old folder. Extracting over the old folder mixes in old libraries and the app will not start.
+> - **Voices made with Voice Design are read using the card's sample audio (`sample.wav`) as the reference.** Recreate designed voices that have no sample audio in Voice Studio (cloned voices work as they are).
+> - Voices made with Qwen3-TTS "Custom voice" lose their speaker setting and sound different on every read. Recreate them by cloning if you need them.
+> - The models downloaded by v1 (Irodori v3 and Qwen3) are no longer used. If you want the disk space back, delete `models--Aratako--Irodori-TTS-500M-v3`, `models--Aratako--Irodori-TTS-600M-v3-VoiceDesign`, `models--Qwen--*` and `models--kizuna-intelligence--*` from the Hugging Face cache (by default `%USERPROFILE%\.cache\huggingface\hub`).
 
 ## 🔊 Hear it first (audio samples · click to play)
 
@@ -52,12 +67,11 @@ See [CHANGELOG.md](CHANGELOG.md) and [Releases](https://github.com/cutetora/NoaT
 
 ## What it can do
 
-### 🎨 Create the voice you want (3 ways)
+### 🎨 Create the voice you want (2 ways)
 | Method | Who it's for | Ease |
 |---|---|---|
 | **Voice cloning** | You want to reproduce a voice from **3–10 seconds of audio** you already have | ★★★ |
-| **Custom voice** | You want to pick a ready-made voice and fine-tune it (Qwen3) | ★★★ easy |
-| **Voice Design** | You want to craft the voice qualities in fine detail | ★ |
+| **Voice Design** | You want to create the voice qualities you want from a written "voice description" | ★★ (currently recommended) |
 
 > Voices you create are saved as "voice cards" and can be switched anytime.
 > (See the [License](#license) for notes on commercial use and cloning.)
@@ -66,7 +80,7 @@ See [CHANGELOG.md](CHANGELOG.md) and [Releases](https://github.com/cutetora/NoaT
 
 ![Voice Studio](assets/screenshots/voice-studio.png)
 
-> Tune seed / speed / temperature and preview before saving.
+> Tune seed / speed and preview before saving.
 > ![Voice tuning](assets/screenshots/voice-tuning.png)
 
 <a id="design-to-clone"></a>
@@ -109,7 +123,7 @@ The cache used for read-aloud is also built on save, so the card is ready to use
 You can also do it by hand: download the sample, put it into "Reference audio" on the Voice Clone tab (ボイスクローン), then "Generate clone" → "Save".
 
 ### 🥺 Add emotion
-Drop emojis like **😭😠🥺** into your text, and **the emotion comes through while the voice stays the same** (Irodori).
+Drop emojis like **😭😠🥺** into your text, and you can **direct the emotion while the voice stays the same** ([emotion emojis](#emotion-emoji)).
 Crying, anger, a stifled chuckle, whispering, fast talking, and more. Give your characters' lines real expression.
 
 ### 📄 Turn a whole script into audio (batch line generation)
@@ -132,32 +146,23 @@ Other apps and scripts can call it too (**[OpenAI TTS API compatible](#http-api)
 
 <a id="irodori-v5"></a>
 
-### ⚡ Irodori-TTS v5 (experimental, v1.5.0+)
-Switch Irodori-TTS between **v3 and v5** from the tray menu "🔁 読み上げエンジン" (read-aloud engine). For now this works **only when running from source**; the portable and installer builds do not include it yet.
+### ⚡ Irodori-TTS v5 (v2.0.0+)
+Both read-aloud and Voice Studio generate with [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5.
 
-- **Fast** — the default is the official fast model [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF). One sentence took 0.7–1.1 s, versus 2.6–3.4 s with v3 (measured on an RTX 5090).
-- **Voice Studio uses v5 too** — while v5 is selected, cloning, previews, tuning and batch generation in the Studio also use v5. Generation is handled by the read-aloud daemon, so **the daemon must be running**.
-- **Voice design with v5** — only when designing a voice from a description, the original model [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) is loaded (the fast model cannot read voice descriptions). The first time takes about a minute (≈4.5 GB download plus loading), and it uses about 4.5 GB of extra VRAM while in use. It is unloaded automatically after a while.
+- **Fast** — read-aloud uses the official fast model [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF). One sentence took 0.7–1.1 s (measured on an RTX 5090).
+- **One shared model** — generation in Voice Studio (cloning, previews, tuning and batch script generation) is handled by the read-aloud daemon. It uses the same model, so VRAM does not grow. In exchange, **the daemon must be running when you use Voice Studio too** (launching from the tray starts both).
+- **Voice Design** — only when designing a voice from a description, the original model [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) is loaded (the fast model cannot read voice descriptions). The first time takes about a minute (≈4.5 GB download plus loading), and it uses about 4.5 GB of extra VRAM while in use. It is unloaded automatically 3 minutes after its last use.
 - **Reading designed voices** — the fast model reads a designed voice using the card's sample audio (`sample.wav`) as the reference. Designed voices without a sample cannot be read.
-- **Emotion emojis** — v5 does not use emojis for control, so NoaTTS removes them and passes an equivalent Japanese instruction instead (the [emoji table](#emotion-emoji) still applies).
-- Lightweight mode (int4) is v3 only. v5 audio carries the upstream default watermark (SilentCipher).
-
-**How to enable** (source installs)
-1. Create the separate Python environment for v5 (needs Python 3.12 and [uv](https://docs.astral.sh/uv/)):
-   ```powershell
-   pwsh scripts/setup_v5_env.ps1
-   ```
-2. In the tray menu, choose "🔁 読み上げエンジン" → "v5 (試験中)". The daemon restarts with v5 (model loading takes tens of seconds).
-
-> v5 needs library versions that conflict with the main app (Qwen3-TTS and Irodori v3), so it runs in its own Python environment. v3 and v5 share port 7870 and never run at the same time.
+- **Emotion emojis** — v5 does not use emojis for control, so NoaTTS removes them and passes an equivalent Japanese instruction instead ([emotion emojis](#emotion-emoji)).
+- Japanese only. v5 audio carries the upstream default watermark (SilentCipher).
 
 ---
 
 ## Technical highlights
 
-- **Two switchable TTS engines** — [Qwen3-TTS](https://huggingface.co/Qwen) / [Irodori-TTS](https://huggingface.co/Aratako) (never loaded at the same time)
-- **VRAM-resident daemon** — after the initial load, it reads aloud with no wait (about 1.3GB at idle)
-- **⚡Lightweight mode** — an int4 lightweight model saves VRAM (about 1.5GB even while speaking). Easier to run alongside heavy apps like image generation or games
+- **TTS engine** — [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 (the fast MF model for read-aloud, the original model for Voice Design)
+- **VRAM-resident daemon** — after the initial load, it reads aloud with no wait (about 3.6GB). Voice Studio uses the same model
+- **Model offloading** — free up VRAM with "💤 モデル退避" (offload model) in the tray. Makes it easy to take turns with heavy apps like image generation or games
 - **Three input paths** — HTTP API / file watching / Windows named pipe
 
 ---
@@ -166,35 +171,30 @@ Switch Irodori-TTS between **v3 and v5** from the tray menu "🔁 読み上げ�
 
 > Windows recommended (the development and testing environment). The named pipe path is Windows-only, but **the HTTP API / file-watching paths are designed to work on Mac / Linux too** (since v1.1.0 · untested on Mac/Linux). An NVIDIA GPU with CUDA is assumed for the GPU (CPU-only operation is not practical).
 
-**Minimum spec** (just reading aloud in ⚡Lightweight mode)
-→ Windows 10/11 (64-bit) / NVIDIA GPU with **4GB VRAM** (about 2.0GB in actual use) / 8GB RAM / 10GB free SSD space / Python 3.11 + CUDA-enabled PyTorch
+**Minimum spec** (reading aloud and creating voices by cloning)
+→ Windows 10/11 (64-bit) / NVIDIA GPU with **6GB VRAM** (about 3.6GB in actual use) / 8GB RAM / 20GB free SSD space
 
-**Recommended spec** (comfortable voice creation; also using the large Qwen3 and Voice Design)
-→ Windows 11 / NVIDIA RTX-series GPU with **8GB+ VRAM** (12GB+ if you use the large Qwen3 1.7B) / 16GB+ RAM / 20GB+ free SSD space
-
-See the table below and the VRAM notes underneath it for details.
+**Recommended spec** (also using Voice Design)
+→ Windows 11 / NVIDIA RTX-series GPU with **10GB+ VRAM** (about 3.6GB for read-aloud + about 4.5GB while Voice Design is in use) / 16GB+ RAM / 30GB+ free SSD space
 
 | Item | Minimum | Recommended |
 |---|---|---|
 | OS | Windows 10 / 11 (64-bit) | Windows 11 (64-bit) |
-| GPU | NVIDIA (CUDA-enabled) / 4GB+ VRAM (in ⚡Lightweight mode) | NVIDIA RTX series / 8GB+ VRAM (12GB+ if using the large Qwen3 1.7B) |
-| Mainly usable engine | Mostly Irodori 500M | Qwen3 1.7B and Voice Design switch comfortably too |
+| GPU | NVIDIA (CUDA-enabled) / 6GB+ VRAM | NVIDIA RTX series / 10GB+ VRAM |
+| Driver | NVIDIA driver supporting CUDA 12.6 or later | Latest NVIDIA driver (RTX 50 series requires CUDA 12.8 or later) |
 | Memory (RAM) | 8GB | 16GB+ |
-| Storage | 10GB+ free SSD | 20GB+ free SSD |
-| Python | 3.11 | 3.11 |
-| PyTorch | CUDA-enabled build | CUDA 12.x build (verified: torch 2.11.0+cu128 / CUDA 12.8) |
+| Storage | 20GB+ free SSD | 30GB+ free SSD |
+| Python | 3.12 | 3.12 |
+| PyTorch | CUDA build of torch 2.10.x | Verified: torch 2.10.0+cu128 / CUDA 12.8 |
 
-> ⚠️ **Measured VRAM** (including CUDA context) — varies by use case.
+> ⚠️ **Measured VRAM** (including CUDA context)
 >
 > | Usage | VRAM |
 > |---|---|
-> | Reading aloud only + ⚡Lightweight mode (int4) | **about 2.0GB** (comfortable even on a 4GB GPU) |
-> | Reading aloud only + standard model (Irodori 500M) | about 3GB |
-> | + Voice Studio (voice creation) running in parallel | + about 2GB (automatically offloaded when idle) |
-> | Qwen3-TTS 1.7B (large engine) | 6–8GB |
+> | Reading aloud (including cloning, previews and batch generation in Voice Studio) | **about 3.6GB** |
+> | + while Voice Design is in use (original model) | + about 4.5GB (unloaded automatically after 3 minutes unused) |
 >
-> The engines (Qwen3 / Irodori) are **never loaded at the same time** (their requirements don't add up).
-> `setup.bat` auto-detects CUDA and installs the matching PyTorch.
+> The first-time setup (including `setup.bat`) auto-detects CUDA and installs the matching PyTorch (cu128 / cu126; older GPUs such as the GTX 10 series get cu126).
 
 ---
 
@@ -211,11 +211,9 @@ There are two ways, depending on how you want to use it. **If you just want to u
 | **Installer** `NoaTTS-Setup.exe` | Double-click to install → launch from `NoaTTS` on your desktop | The most common choice |
 | **ZIP** `NoaTTS-portable-THIN.zip` | Extract → double-click `NoaTTS.exe` | People who prefer to extract and run |
 
-- **Only on the first launch**, it **automatically downloads** the PyTorch matching your GPU (CUDA auto-detected) and the TTS models (several GB, a few minutes, internet required). It launches instantly from the second time on.
+- **Only on the first launch**, it **automatically downloads** the PyTorch matching your GPU (CUDA auto-detected) and the TTS models (about 8.5GB in total, a few minutes or more, internet required). It launches instantly from the second time on.
 - **All you need is an NVIDIA GPU and the latest driver.** You don't have to install Python or the CUDA Toolkit yourself.
 - Once initial setup finishes, **Voice Studio (the voice creation UI) opens automatically** as a stand-in tutorial.
-
-> Only if you want to use Lightweight mode (int4), run `python\python.exe -m pip install -r requirements-lite.txt` inside the distribution (optional · Windows).
 
 ### B. From source (for developers · provide git + Python yourself)
 
@@ -225,7 +223,7 @@ There are two ways, depending on how you want to use it. **If you just want to u
   git clone https://github.com/cutetora/NoaTTS.git
   ```
 
-> For this route, follow the "Setup" section below and install Python 3.11 / PyTorch yourself. `setup.bat` (in a winget environment) can also auto-install git / Python.
+> For this route, follow the "Setup" section below and install Python 3.12 / PyTorch yourself. `setup.bat` (in a winget environment) can also auto-install git / Python.
 
 ---
 
@@ -233,34 +231,39 @@ There are two ways, depending on how you want to use it. **If you just want to u
 
 > 💡 **If you want one-click usage, use "A. Portable version" above** (`NoaTTS-Setup.exe` / ZIP). No Python or CUDA needed.
 >
-> The following is the **developer procedure for running from source**. It **assumes you install Python 3.11 and CUDA-enabled PyTorch yourself** (because PyTorch depends on your environment's CUDA version, the portable version installs it automatically on first launch).
+> The following is the **developer procedure for running from source**. It **assumes you install Python 3.12 and CUDA-enabled PyTorch yourself** (because PyTorch depends on your environment's CUDA version, the portable version installs it automatically on first launch).
 
-### Easy: `setup.bat` (for CUDA 12.8 / winget environments)
+### Easy: `setup.bat` (for winget environments)
 
 **Double-click `setup.bat`** and it automatically does the following:
 
-1. Installs `git` / `Python 3.11` via winget (if missing)
+1. Installs `git` / `Python 3.12` via winget (if missing)
 2. Creates a `venv` (virtual environment)
-3. Installs the CUDA 12.8 build of PyTorch
-4. Installs the dependencies from `requirements.txt`
+3. Installs the CUDA build of PyTorch (2.10.x) matching your GPU
+4. Installs the dependencies from `requirements.txt`, pinned to the installed PyTorch version
 5. **Pre-downloads the TTS models** (several GB, a few minutes — downloaded here so the first launch is fast)
 
-> ⚠️ `setup.bat` **automatically checks for an NVIDIA GPU and auto-detects the GPU's CUDA version** to install the matching PyTorch (auto-selects cu128 / cu124 / cu121 / cu118). If winget is available, it also auto-installs git / Python. In environments without winget, install git / Python manually before running it.
+> ⚠️ `setup.bat` **automatically checks for an NVIDIA GPU and auto-detects the GPU's CUDA version** to install the matching PyTorch (auto-selects cu128 / cu126). If winget is available, it also auto-installs git / Python. In environments without winget, install git / Python manually before running it.
 
 When it's done, launch with `run_tray.bat` (or `NoaTTS.exe`). If a `venv` exists, each bat / exe uses it automatically. The models are already fetched during setup, so you can use it immediately after launch.
 
 ### Manual setup
 
-Python 3.11 is recommended. **Install PyTorch first**, then install the dependencies.
+Python 3.12 is required (a requirement of Irodori-TTS v5). **Install PyTorch first**, then install the dependencies.
+If you have [uv](https://docs.astral.sh/uv/), `pwsh scripts/setup_dev_env.ps1` does the steps below in one go and creates `.venv`.
 
-1. Install **Python 3.11** (so it can be invoked with `py -3.11`).
-2. Install **CUDA-enabled PyTorch** (matching your environment's CUDA version).
-   Install `torch` and `torchaudio` from <https://pytorch.org/get-started/locally/>
-   (verified: torch 2.11.0+cu128 / CUDA 12.8).
-3. Install the remaining dependencies (**git is required** because the TTS engines are fetched from GitHub).
+1. Install **Python 3.12** (so it can be invoked with `py -3.12`).
+2. Install **CUDA-enabled PyTorch 2.10.x** and torchcodec.
+   ```bash
+   pip install "torch>=2.10,<2.11" "torchaudio>=2.10,<2.11" --index-url https://download.pytorch.org/whl/cu128
+   pip install "torchcodec>=0.10,<0.11"
+   ```
+3. Install the remaining dependencies (**git is required** because the TTS engine is fetched from GitHub).
+   irodori-tts only specifies `torch>=2.10`, so **pin it to the torch version you installed** (without pinning, torch is overwritten by the CPU build). `python install_deps.py cu128` does steps 2 and 3 together.
 
 ```bash
-pip install -r requirements.txt
+pip freeze | findstr /b "torch" > torch-constraints.txt
+pip install -r requirements.txt -c torch-constraints.txt
 ```
 
 4. (Optional) Pre-downloading the models makes the first launch faster. If you skip this, they're fetched automatically on first launch.
@@ -280,7 +283,7 @@ There are four ways, depending on your goal. For everyday use, **double-clicking
 | Everyday use (recommended) | **Double-click `NoaTTS.exe`** | A launcher with an icon that starts the tray-resident app without showing a black console window (internally the same tray launch as `run_tray.bat`) |
 | Tray-resident (bat version) | `run_tray.bat` | Tray icon + Web UI + daemon management, all together |
 | Just read-aloud | `python noa_tts_daemon.py` | The daemon alone. Starts the HTTP API (:7870), file watching, and pipe |
-| Voice creation Web UI alone | `run.bat` | The Gradio Voice Studio (:7860) |
+| Voice creation Web UI alone | `run.bat` | The Gradio Voice Studio (:7860). Generation is delegated to the read-aloud daemon, so start the daemon too |
 
 After it's tray-resident:
 
@@ -295,7 +298,7 @@ python noa_tts_daemon.py --voice noa
 
 > `NoaTTS.exe` is `noa_launcher.py` built with PyInstaller. To rebuild it yourself:
 > ```bash
-> py -3.11 -m PyInstaller --onefile --noconsole --icon assets/noa.ico --name NoaTTS noa_launcher.py
+> py -3.12 -m PyInstaller --onefile --noconsole --icon assets/noa.ico --name NoaTTS noa_launcher.py
 > ```
 
 ---
@@ -338,7 +341,7 @@ While the daemon is running, opening `http://127.0.0.1:7870/` in a browser bring
 |---|---|:-:|:-:|:-:|:-:|
 | `voice` | Read with another voice card just for this request (a name from `GET /voices`; case-insensitive) | ✓ | ✓ | ✓ per segment + a default for all | ✓ |
 | `speed` | Speech-speed multiplier (clamped to 0.25–4.0; `0` = not specified → the voice card's speed) | ✓ | ✓ | ✓ per segment + a default for all | ✓ |
-| `caption` | Emotion override (for Irodori cloning). Omitted = the voice's default; `""` = no emotion | ✓ | ✓ | ✓ per segment + a default for all | ✓ |
+| `caption` | Emotion / speaking-style override (passed to v5 as a Style caption). Omitted = the voice's default; `""` = no emotion | ✓ | ✓ | ✓ per segment + a default for all | ✓ |
 | `cache` | Use the audio cache (`true`/`false`). Omitted = follow the daemon's default | ✓ | ✓ | ✓ whole request only | ✓ |
 | `volume` | Playback volume (0.0–1.0). **Persists for later read-alouds** | ✓ | − (no playback) | ✓ whole request only | − (no playback) |
 
@@ -388,9 +391,9 @@ While the `tts_auto.flag` file exists, changes to the contents of `_tts_say.txt`
 
 <a id="emotion-emoji"></a>
 
-## Emotion emojis (Irodori)
+## Emotion emojis
 
-In the Irodori engine, embedding emotion emojis in the read-aloud text lets **only the emotion ride on top while the voice (reference audio) stays the same**. Repeating the same emoji strengthens the effect (measured: a single 😭 increases audio length by +30%, 😭×3 by +130%). Ordinary decorative emojis are stripped, but these emotion emojis are kept and interpreted.
+Embedding emotion emojis in the read-aloud text lets you **direct the emotion while the voice (reference audio) stays the same**. Ordinary decorative emojis are stripped, but these emotion emojis are interpreted.
 
 | Emoji | Effect | Emoji | Effect |
 |---|---|---|---|
@@ -401,6 +404,8 @@ In the Irodori engine, embedding emotion emojis in the read-aloud text lets **on
 | 🥺 | Trembling voice | ⏩ / 🐢 | Fast / slow |
 
 You can also insert them from the emoji palette in the Web UI.
+
+> v5 does not use emojis for control. NoaTTS removes the emojis and passes them as a Japanese instruction (Style caption) with the same meaning as the table above (repeating the same emoji counts only once). In listening comparisons, laughter and anger did not come through clearly.
 
 ---
 
@@ -415,13 +420,13 @@ Script columns (any order · auto-recognized by header name):
 | Column | Required | Description |
 |---|---|---|
 | `ID` | ○ | Sequential number. Starting it with `■` turns it into a separator heading row excluded from generation |
-| `Character (personality)` | ○ | Describe the voice's personality in prose. Characters with the **same string** are assigned the same voice |
-| `Filename` | ○ | Output WAV name. Half-width alphanumerics and `_ - .` recommended (full-width characters and symbols are stripped) |
-| `Line` | ○ | The body text to read aloud |
-| `Line kana` | | Override only words whose reading is uncertain, with kana (optional) |
-| `Emotion` | | Joy / anger / sorrow / fun, etc. (optional) |
-| `Qwen3 TTS system prompt` | | Instructions for the manner of speaking and tone (optional) |
-| `Recommended` | | Put `★` to mark it as a candidate. The count is tallied on load |
+| `キャラ(性格)` (character (personality)) | ○ | Describe the voice's personality in prose. Characters with the **same string** are assigned the same voice |
+| `ファイル名` (filename) | ○ | Output WAV name. Half-width alphanumerics and `_ - .` recommended (full-width characters and symbols are stripped) |
+| `セリフ` (line) | ○ | The body text to read aloud |
+| `セリフ仮名` (line kana) | | Override only words whose reading is uncertain, with kana (optional) |
+| `感情` (emotion) | | Joy / anger / sorrow / fun, etc. (optional) |
+| `Qwen3TTSシステムプロンプト` (Qwen3 TTS system prompt) | | Instructions for the manner of speaking and tone (optional). Not used for generation since v2.0.0 (the column name is kept for existing scripts). Specify emotion with the `感情` column (cloned voices) or [emotion emojis](#emotion-emoji) |
+| `おすすめ` (recommended) | | Put `★` to mark it as a candidate. The count is tallied on load |
 
 ### Automatic post-generation check (bonus feature)
 
@@ -454,7 +459,7 @@ Deleting a voice does **not** erase it immediately. It is moved to the `voices_t
 The code is organized into packages by feature. The entry points and the settings-path baseline (`config.py`) remain directly at the root.
 
 ```
-engine/   TTS synthesis core (tts_engine, irodori_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils)
+engine/   TTS synthesis core (irodori_v5_engine, remote_v5_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils)
 voice/    Voice management (voice_manager, voice_creation, preset_manager)
 ui/       Voice Studio UI parts (mascot, ui_voice_create/)
 daemon/   Read-aloud daemon
@@ -472,7 +477,7 @@ The `.py` files directly at the root are the entry points (`app.py` / `tray.py` 
 
 ## Changelog
 
-For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v1.5.0**. Recent changes are summarized in [What's new](#whats-new).
+For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.0**. Recent changes are summarized in [What's new](#whats-new).
 
 ---
 
@@ -481,8 +486,7 @@ For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v1.5.0**.
 This app's code is distributed under the [MIT License](LICENSE).
 The licenses of the TTS models and bundled voices follow the terms of their respective providers.
 
-- **Irodori-TTS** (default engine) — both code and model are under the **MIT license** and **commercial use is allowed** ([code](https://github.com/Aratako/Irodori-TTS) / [model card](https://huggingface.co/Aratako/Irodori-TTS-500M-v3)).
+- **Irodori-TTS** — both code and model are under the **MIT license** and **commercial use is allowed** ([code](https://github.com/Aratako/Irodori-TTS) / model cards: [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) · [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)).
   However, **cloning the voice of a real person (voice actors, celebrities, etc.) without their consent, and creating deepfakes or misinformation, is prohibited**.
-- **Qwen3-TTS** — please check the license of each provider ([Qwen3-TTS-streaming](https://github.com/dffdeeq/Qwen3-TTS-streaming) / [Qwen official](https://huggingface.co/Qwen)).
 
 > ⚠️ The final permissibility of use (including commercial use) **depends on the licenses of the model you use, the source audio you cloned from, and each dependent component — please confirm and decide for yourself**. This project bears no responsibility for the results of such use.

@@ -45,9 +45,6 @@ PIPE_NAME = os.environ.get("NOATTS_PIPE_NAME") or r"\\.\pipe\noa_tts"
 HTTP_HOST = "127.0.0.1"
 HTTP_PORT = int(os.environ.get("NOATTS_HTTP_PORT") or 7870)
 DAEMON_PID_PATH = Path(os.environ.get("NOATTS_PID_FILE") or (BASE_DIR / ".tts_daemon_pid"))
-# 読み上げエンジン。"irodori" (v3、本体の環境) / "irodori_v5" (v5、.venv-v5 の環境)。
-# v5 は本体と別の Python 環境でしか動かないので、どちらの daemon かは起動する側が環境変数で決める。
-ENGINE_KIND = os.environ.get("NOATTS_ENGINE") or "irodori"
 # ファイル監視方式: 外部がこのファイルにテキストを書き、daemonが
 # 変更を検知して読み上げる。
 SAY_FILE = BASE_DIR / "_tts_say.txt"
