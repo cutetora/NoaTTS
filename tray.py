@@ -21,6 +21,8 @@ from pathlib import Path
 import pystray
 from PIL import Image
 
+from daemon import launch as daemon_launch
+
 ROOT = Path(__file__).parent
 ASSETS = ROOT / "assets"
 STATE_FILE = ASSETS / "_state.txt"
@@ -458,22 +460,8 @@ def build_menu():
     )
 
 
-def _v5_python():
-    """v5 daemon 用の Python (本体とは別環境)。無ければ None。"""
-    for p in (ROOT / "python-v5" / "python.exe", ROOT / ".venv-v5" / "Scripts" / "python.exe"):
-        if p.exists():
-            return p
-    return None
-
-
-def _daemon_engine() -> str:
-    """設定の読み上げエンジン ("v3" / "v5")。v5 を選んでいても環境が無ければ v3。"""
-    try:
-        from config import AppConfig
-        eng = AppConfig.load().daemon_engine
-    except Exception:
-        eng = "v3"
-    return "v5" if eng == "v5" and _v5_python() else "v3"
+_v5_python = daemon_launch.v5_python
+_daemon_engine = daemon_launch.selected_engine
 
 
 def _start_daemon_if_needed():
@@ -484,13 +472,10 @@ def _start_daemon_if_needed():
     creationflags = 0
     if os.name == "nt":
         creationflags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
-    exe, env = PYTHON_EXE, None
-    if _daemon_engine() == "v5":
-        # v3 と同じポート・pipe で立てる (投げる側は v3/v5 を意識しない)。同時には動かさない
-        exe, env = str(_v5_python()), dict(os.environ, NOATTS_ENGINE="irodori_v5")
+    cmd, env = daemon_launch.daemon_command(PYTHON_EXE)
     try:
         subprocess.Popen(
-            [exe, str(DAEMON_SCRIPT)], cwd=str(ROOT),
+            cmd, cwd=str(ROOT),
             creationflags=creationflags, env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:

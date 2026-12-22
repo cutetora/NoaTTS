@@ -37,6 +37,16 @@ def _verified_entries() -> list[ModelEntry]:
     except Exception:
         pass
     try:
+        from engine.irodori_v5_engine import IrodoriV5Engine
+        entries.append(ModelEntry(
+            IrodoriV5Engine.DEFAULT_CHECKPOINT,
+            "Irodori v5 Small MF (速い・既定)", "irodori_v5", "main", True))
+        entries.append(ModelEntry(
+            IrodoriV5Engine.ORIGINAL_CHECKPOINT,
+            "Irodori v5 Small (元モデル・声の説明文も読める)", "irodori_v5", "main", True))
+    except Exception:
+        pass
+    try:
         from engine.tts_engine import TTSEngine
         seen = set()
         for role, sizes in TTSEngine.MODEL_MAP.items():

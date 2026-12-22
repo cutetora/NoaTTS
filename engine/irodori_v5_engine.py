@@ -40,6 +40,8 @@ class IrodoriV5Engine:
 
     # 公式の MeanFlow 蒸留版。聞き比べで元モデル (40 ステップ) と差が分からず、約 4 倍速い。
     DEFAULT_CHECKPOINT = "Aratako/Irodori-TTS-v5-Small-MF"
+    # 元モデル (40 ステップ)。MF 版と違い Voice caption を読める
+    ORIGINAL_CHECKPOINT = "Aratako/Irodori-TTS-v5-Small"
 
     SPEAKERS = []
     LANGUAGES = ["Japanese"]
