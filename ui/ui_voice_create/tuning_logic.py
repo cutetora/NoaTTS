@@ -9,7 +9,7 @@ from pathlib import Path
 
 import gradio as gr
 
-from engine.engine_control import cfg, vm, monitor, get_engine
+from engine.engine_control import cfg, vm, monitor, get_engine, sample_audio_kw
 from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from voice.voice_creation import test_saved_voice, extract_prompt_cache
 
@@ -317,6 +317,7 @@ def _tune_emotion_set(name, temp, seed, speed, max_pause, emotion_caption, sampl
                     voice_description=getattr(vc_cfg, "voice_description", ""),
                     seed=int(seed),
                     clone_caption=cap,
+                    **sample_audio_kw(eng, vc_cfg),
                 )
             wav = trim_silence(wav, sr)
             if float(max_pause) > 0:

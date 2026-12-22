@@ -30,6 +30,7 @@
 
 | 版本 | 主要内容 |
 |---|---|
+| **v1.5.0** | **支持 Irodori-TTS v5**（试验中，仅限从源码使用）。朗读与 Voice Studio 都可用 v5 生成，也能用 v5 做音色设计（[说明](#irodori-v5)） |
 | **v1.4.2** | 整理 README（新增本节与「音色设计 → 克隆声卡」的说明） |
 | **v1.4.1** | 支持用安装程序**原地更新**。应用运行中也可更新，已创建的声音、设置、读音词典的追加内容都会保留 |
 | **v1.4.0** | **把设计出的声音直接保存为克隆声卡**（[说明](#design-to-clone)）／**声音整理（回收站）**／统一朗读 API 的选项 |
@@ -132,6 +133,27 @@ flowchart LR
 
 > 测试朗读・情感表情符号面板・API 用法都在此界面。
 > ![测试朗读与 API](assets/screenshots/tts-api.png)
+
+<a id="irodori-v5"></a>
+
+### ⚡ Irodori-TTS v5（试验中・v1.5.0 起）
+可在托盘菜单「🔁 読み上げエンジン」（朗读引擎）中切换 Irodori-TTS 的 **v3 与 v5**。目前**仅限从源码使用**（便携版与安装版尚未包含）。
+
+- **快** — 默认使用官方高速版 [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)。生成一句约 0.7–1.1 秒，v3 为 2.6–3.4 秒（RTX 5090 实测）。
+- **Voice Studio 也用 v5** — 选择 v5 期间，Studio 的克隆、试听、调音、台词批量生成也使用 v5。生成交由朗读守护进程（daemon）处理，因此**守护进程必须在运行**。
+- **用 v5 做音色设计** — 仅在根据描述文设计声音时，加载原始模型 [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)（高速版无法读取声音描述）。首次需约 1 分钟（下载约 4.5GB 并加载），使用期间额外占用约 4.5GB 显存，闲置一段时间后自动卸载。
+- **设计声音的朗读** — 高速版以声卡的样本音频（`sample.wav`）为参考来朗读。没有样本音频的设计声音无法朗读。
+- **情感表情符号** — v5 不用表情符号做控制，NoaTTS 会去掉表情符号，换成同义的日语指示文传入（[表情符号表](#emotion-emoji)照常可用）。
+- 轻量模式（int4）仅限 v3。v5 的音频按上游默认带有水印（SilentCipher）。
+
+**启用方法**（从源码使用时）
+1. 创建 v5 专用的 Python 环境（需要 Python 3.12 与 [uv](https://docs.astral.sh/uv/)）：
+   ```powershell
+   pwsh scripts/setup_v5_env.ps1
+   ```
+2. 在托盘菜单选择「🔁 読み上げエンジン」→「v5 (試験中)」。守护进程会以 v5 重新启动（加载模型需数十秒）。
+
+> v5 所需的库版本与主程序（Qwen3-TTS・Irodori v3）冲突，因此在独立的 Python 环境中运行。v3 与 v5 共用端口 7870，不会同时运行。
 
 ---
 
@@ -370,6 +392,8 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 
 ---
 
+<a id="emotion-emoji"></a>
+
 ## 情感表情符号（Irodori）
 
 在 Irodori 引擎下，向读出文本中嵌入情感表情符号，可**在声音（参考音频）保持不变的前提下，只叠加情感**。重复相同的表情符号会增强效果（实测: 😭1 个使音频时长 +30%，😭×3 则 +130%）。普通的装饰性表情符号会被移除，但这些情感表情符号会被保留并解读。
@@ -458,7 +482,7 @@ assets/ docs/ voices/ presets/   素材・数据
 
 ## 更新历史
 
-变更点请参阅 [CHANGELOG.md](CHANGELOG.md)。最新版为 **v1.4.2**。近期变更汇总在[最近更新](#whats-new)。
+变更点请参阅 [CHANGELOG.md](CHANGELOG.md)。最新版为 **v1.5.0**。近期变更汇总在[最近更新](#whats-new)。
 
 ---
 

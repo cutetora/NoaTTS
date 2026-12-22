@@ -70,6 +70,16 @@
 - **既定の MeanFlow 版は Voice caption（声の説明文）を受け付けない。** デザイン声のカードは `sample.wav` を参照音声にして読む。サンプルが無いデザイン声は読めない。
 - **v3 の `clone_prompt.pt` は v5 で使わない。** v5 のランタイムが参照音声のエンコード結果をファイル（パス・更新時刻・サイズ）ごとにメモリに持つ。
 - **音声キャッシュのキーに engine の `cache_tag` を足している。** v3 は空文字なので既存のキャッシュはそのまま。外すと v3 の WAV を v5 で再生する。
+- **Voice Studio の v5 は daemon の `POST /synth` 経由（`engine/remote_v5_engine.py`）。** スタジオの環境に v5 は載らないため。
+  daemon が止まっている・v3 で立っている時はエラーにし、スタジオ内の v3 には切り替えない（気づかないうちに声が混ざる）。
+  v5 を使うかは `engine_control.uses_v5()`（トレイと同じ `daemon_launch.selected_engine()`）で決め、`.venv-v5` が無いと v3 になる。
+- **`/synth` は参照音声のパスを読むので、`Origin` ヘッダ付き（＝ブラウザ）の要求を断っている。** 他のエンドポイントは
+  `Access-Control-Allow-Origin: *` なので、同じ作りにするとどの Web ページからでもローカルの音声ファイルを読ませられる。
+- **v5 のボイスデザインは元モデルを別に読み込む（`TTSWorker._get_design_engine`）。** ロックは必ず `_design_lock` → `_model_lock` の順
+  （逆にするとデッドロック）。外すのは `ui_idle_unload_sec` 使わなかった時。読み込み中も読み上げは止まらない。
+- **v5 のスタジオでは、保存済みのデザイン声の試聴を `sample.wav` 経由にしている（`test_saved_voice`）。** 説明文から作り直すと
+  daemon の読み上げ（MF＋`sample.wav`）と別の声になる。`generate_for_script_row` に `sample_audio` を渡すのは
+  `accepts_sample_audio` を持つエンジンだけ（`engine_control.sample_audio_kw`）。
 - **Voice Studio のモデル管理 UI は v3 の repo を `/model` に送る。** v5 daemon は名前に `-v5` を含まない repo を断る（読ませると落ちて読み上げが止まる）。
   v5 の使用モデルは `irodori_v5_checkpoint` に別に保存する。
 - **DeNA の PDD 蒸留版は入れていない。** 本家のクラスとサンプラーをプロセスごと差し替える方式で、本家コミット 671c62b でしか確かめられていない。

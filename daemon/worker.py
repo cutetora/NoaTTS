@@ -47,6 +47,12 @@ class TTSWorker:
         # /health に出して、ボイスの整理が「使用中」の声を削除しないようにする。
         self._busy_lock = threading.Lock()
         self._busy = {}
+        # Voice Studio のボイスデザイン用のモデル (v5 の元モデル)。使う時だけ読み込み、しばらく使わなければ外す。
+        # 読み込み・解放は _design_lock、生成は _model_lock (順番は必ず _design_lock → _model_lock)。
+        self._design_eng = None
+        self._design_used = 0.0
+        self._design_lock = threading.Lock()
+        self._design_reaper = None
         self._load()
 
     def set_cache(self, enabled) -> bool:
@@ -433,6 +439,63 @@ class TTSWorker:
                 with open(vc.clone_prompt_path, "rb") as f:
                     clone_prompt = pickle.load(f)
         return vc, clone_prompt
+
+    # ── Voice Studio の生成 (POST /synth) ──
+
+    def synthesize_raw(self, text: str, *, voice_type: str = "clone", ref_audio: str = "",
+                       voice_description: str = "", sample_audio: str = "", seed: int = -1,
+                       style_caption: str = "", design: bool = False):
+        """Voice Studio から頼まれた 1 本を合成し、後処理なしの (wav, sr) を返す。
+        無音詰め・話速はスタジオ側でかける (スタジオが自分のエンジンで作る時と同じ流れにするため)。
+        design=True は声の説明文 (voice_description) だけから声を作る。"""
+        style = (style_caption or "").strip()
+        if design:
+            with self._design_lock:
+                eng = self._get_design_engine()
+                with self._model_lock:
+                    if ENGINE_KIND == "irodori_v5":
+                        return eng._synthesize(text, voice_caption=voice_description, seed=seed,
+                                               style_caption=style or None)
+                    (wav, sr), _ = eng.generate_voice_design(text, instruct=voice_description, seed=seed)[0]
+                    return wav, sr
+        extra = {}
+        if getattr(self._eng, "accepts_sample_audio", False):
+            extra["sample_audio"] = sample_audio or ""
+        with self._model_lock:
+            return self._eng.generate_for_script_row(
+                voice_type=voice_type, text=text, ref_audio=ref_audio,
+                voice_description=voice_description, seed=seed, clone_caption=style, **extra)
+
+    def _get_design_engine(self):
+        """ボイスデザインに使うエンジン。_design_lock を持って呼ぶ。
+        v5 の MF 版は声の説明文を学習していないので、元モデルを別に読み込む。"""
+        if ENGINE_KIND != "irodori_v5" or self._eng.supports_voice_caption():
+            return self._eng
+        if self._design_eng is None:
+            from engine.irodori_v5_engine import IrodoriV5Engine
+            print(f"[daemon] ボイスデザイン用モデルを読み込み中 ({IrodoriV5Engine.ORIGINAL_CHECKPOINT})", flush=True)
+            eng = IrodoriV5Engine(device="cuda:0", checkpoint=IrodoriV5Engine.ORIGINAL_CHECKPOINT)
+            eng._load_runtime()
+            self._design_eng = eng
+        self._design_used = time.time()
+        if self._design_reaper is None:
+            self._design_reaper = threading.Thread(target=self._reap_design_engine, daemon=True)
+            self._design_reaper.start()
+        return self._design_eng
+
+    def _reap_design_engine(self):
+        """ボイスデザイン用モデルを、Voice Studio と同じ待ち時間 (ui_idle_unload_sec) 使わなければ外す。"""
+        from config import AppConfig
+        idle = max(30, int(AppConfig.load().ui_idle_unload_sec or 180))
+        while True:
+            time.sleep(15)
+            with self._design_lock:
+                if self._design_eng is None or time.time() - self._design_used < idle:
+                    continue
+                with self._model_lock:
+                    self._design_eng.unload()
+                    self._design_eng = None
+                print("[daemon] ボイスデザイン用モデルを外しました (VRAM 解放)", flush=True)
 
     def synthesize_wav(self, text: str, voice=None, speed=None, caption=None, cache=None):
         """_synthesize_wav の実体を、使用中の声の印 (busy_voices) つきで呼ぶ。"""

@@ -19,7 +19,7 @@ import soundfile as sf
 from voice.voice_manager import VoiceConfig
 from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from engine.engine_control import (
-    cfg, vm, monitor, get_engine, mark_generating, _wait_for_preload,
+    cfg, vm, monitor, get_engine, mark_generating, _wait_for_preload, sample_audio_kw,
 )
 
 
@@ -50,6 +50,14 @@ def test_saved_voice(voice_name, test_text, test_instruct):
                 speaker=vc.speaker, instruct=full_instruct,
             )
             wav, sr = results[0]
+        elif vc.voice_type == "design" and sample_audio_kw(eng, vc).get("sample_audio"):
+            # v5 の読み上げはデザイン声を sample.wav で読む。試聴も同じ読み方にする
+            # (説明文から作り直すと、読み上げとは別の声になる)
+            wav, sr = eng.generate_for_script_row(
+                voice_type="design", text=test_text, language=vc.language,
+                voice_description=vc.voice_description, seed=vc.seed,
+                clone_caption=instruct, **sample_audio_kw(eng, vc),
+            )
         elif vc.voice_type == "design":
             full_instruct = vc.voice_description
             if vc.attribute:

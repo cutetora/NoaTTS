@@ -201,11 +201,32 @@ class ActivityMonitor:
 monitor = ActivityMonitor()
 
 
+def uses_v5() -> bool:
+    """スタジオの生成を v5 (読み上げ daemon 経由) にするか。トレイの「読み上げエンジン」と同じ設定を見る。"""
+    if cfg.tts_engine_type != "irodori":
+        return False
+    from daemon import launch as daemon_launch
+    return daemon_launch.selected_engine() == "v5"
+
+
+def sample_audio_kw(eng, vc) -> dict:
+    """generate_for_script_row の追加引数。v5 はデザイン声をカードの sample.wav で読むので、受け取るエンジンにだけ渡す。"""
+    if getattr(eng, "accepts_sample_audio", False):
+        return {"sample_audio": getattr(vc, "sample_audio_path", "") or ""}
+    return {}
+
+
 def get_engine():
     """Return engine based on config.tts_engine_type (qwen3 or irodori)."""
     global engine, engine_loaded_at
+    if engine is not None and _engine_type_changed():
+        # トレイで v3 / v5 を切り替えた後。古いエンジンを外して作り直す
+        unload_engine_action()
     if engine is None:
-        if cfg.tts_engine_type == "irodori":
+        if uses_v5():
+            from engine.remote_v5_engine import RemoteV5Engine
+            engine = RemoteV5Engine()
+        elif cfg.tts_engine_type == "irodori":
             from engine.irodori_engine import IrodoriEngine
             engine = IrodoriEngine(
                 device=cfg.tts_device,
@@ -223,6 +244,8 @@ def _engine_type_changed() -> bool:
     if engine is None:
         return False
     cls_name = type(engine).__name__
+    if uses_v5():
+        return cls_name != "RemoteV5Engine"
     if cfg.tts_engine_type == "irodori" and cls_name != "IrodoriEngine":
         return True
     if cfg.tts_engine_type == "qwen3" and cls_name != "TTSEngine":
@@ -249,7 +272,20 @@ def _preload_worker():
 
         t0 = time.time()
         # Branch by engine type
-        if cfg.tts_engine_type == "irodori":
+        if type(eng).__name__ == "RemoteV5Engine":
+            # v5: モデルは読み上げ daemon が持っている。立っているかだけ確かめる。
+            # トレイは daemon とスタジオを同時に起動し、v5 の読み込みには数十秒かかるので少し待つ
+            for _ in range(90):
+                try:
+                    eng._load_model()
+                    break
+                except Exception as e:
+                    on_progress(f"読み上げ daemon (v5) の起動を待っています... {e}")
+                    time.sleep(2)
+            else:
+                eng._load_model()
+            preload_status = "✅ 準備完了 (Irodori-TTS v5 — 読み上げ daemon で生成)"
+        elif cfg.tts_engine_type == "irodori":
             # Irodori: just load runtime, no warmup needed
             eng._load_model("irodori", on_progress=on_progress)
             load_time = time.time() - t0

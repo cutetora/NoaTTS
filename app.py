@@ -213,6 +213,8 @@ def set_lightweight_mode(enabled: bool):
 
 def _engine_label() -> str:
     """Pretty engine name for UI display."""
+    if ec.uses_v5():
+        return "🎨 Irodori-TTS v5 (読み上げ daemon で生成・ボイスデザインは元モデル)"
     if cfg.tts_engine_type == "irodori":
         return "🎨 Irodori-TTS v3 (日本語特化・クローン高品質・instruct無効)"
     return f"🤖 Qwen3-TTS {cfg.tts_model_size} (多言語・instruct指示対応)"

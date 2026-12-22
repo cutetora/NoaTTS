@@ -33,6 +33,7 @@
 
 | 版 | 主な内容 |
 |---|---|
+| **v1.5.0** | **Irodori-TTS v5 に対応**（試験中・ソースから使う場合のみ）。読み上げも Voice Studio も v5 で生成でき、ボイスデザインも v5 で作れます（[解説](#irodori-v5)） |
 | **v1.4.2** | README を整理（この「最近の更新」と、デザイン → クローンカードの解説を追加） |
 | **v1.4.1** | **インストーラーでアップデート**できるように。アプリを起動したまま更新でき、作ったボイス・設定・読み辞書への追記は残ります |
 | **v1.4.0** | **デザインの声を、そのままクローンカードに保存**（[解説](#design-to-clone)）／**ボイスの整理（ゴミ箱）**／読み上げ API のオプション共通化 |
@@ -142,6 +143,27 @@ flowchart LR
 
 > テスト読み上げ・感情絵文字パレット・API の使い方もこの画面から。
 > ![テスト読み上げとAPI](assets/screenshots/tts-api.png)
+
+<a id="irodori-v5"></a>
+
+### ⚡ Irodori-TTS v5（試験中・v1.5.0〜）
+トレイの「🔁 読み上げエンジン」で、Irodori-TTS の **v3 と v5 を切り替え**られます。今のところ**ソースから使う場合だけ**の機能です（ポータブル版・インストーラー版には、まだ入っていません）。
+
+- **速い** — 既定は公式の高速版 [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)。1 文の生成は v3 の 2.6〜3.4 秒に対して 0.7〜1.1 秒でした（RTX 5090 での実測）。
+- **Voice Studio も v5** — v5 を選んでいる間は、クローン・試聴・チューニング・台本の一括生成も v5 になります。生成は読み上げ係（daemon）が引き受けるので、**読み上げ係が起動している必要**があります。
+- **ボイスデザインも v5** — 声の説明文から作る時だけ、元モデル [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) を読み込みます（高速版は声の説明文を読めないため）。初回はダウンロード（約 4.5GB）と読み込みで 1 分ほどかかり、使っている間は VRAM を約 4.5GB 余分に使います。しばらく使わなければ自動で外します。
+- **デザインの声の読み上げ** — 高速版は、カードのサンプル音声（`sample.wav`）を参照にして読みます。サンプル音声の無いデザインの声は読めません。
+- **感情の絵文字** — v5 は絵文字を制御に使わないため、NoaTTS が絵文字を外して、同じ意味の日本語の指示文に置き換えて渡します（[感情絵文字](#emotion-emoji)の表はそのまま使えます）。
+- 軽量モード（int4）は v3 だけの機能です。v5 の音声には、本家の既定どおり透かし（SilentCipher）が入ります。
+
+**使い方**（ソースから使う場合）
+1. v5 用の Python 環境を作ります（Python 3.12 と [uv](https://docs.astral.sh/uv/) が要ります。本体とは別の環境になります）。
+   ```powershell
+   pwsh scripts/setup_v5_env.ps1
+   ```
+2. トレイのメニュー「🔁 読み上げエンジン」→「v5 (試験中)」を選びます。読み上げ係が v5 で立ち上がり直します（モデルの読み込みに数十秒）。
+
+> v5 は本体（Qwen3-TTS・Irodori v3）と必要なライブラリの版がぶつかるため、別の Python 環境で動かしています。v3 と v5 は同じポート（7870）を使い、同時には動きません。
 
 ---
 
@@ -383,6 +405,8 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 
 ---
 
+<a id="emotion-emoji"></a>
+
 ## 感情絵文字（Irodori）
 
 Irodori エンジンでは、読み上げテキストに感情絵文字を埋め込むと、**声（参照音声）はそのままに感情だけ**が乗ります。同じ絵文字を重ねると効果が強まります（実測: 😭1個で音声長 +30%、😭×3で +130%）。通常の装飾絵文字は除去されますが、これらの感情絵文字は残して解釈されます。
@@ -396,6 +420,8 @@ Irodori エンジンでは、読み上げテキストに感情絵文字を埋め
 | 🥺 | 震え声 | ⏩ / 🐢 | 早口 / ゆっくり |
 
 Web UI の絵文字パレットからも挿入できます。
+
+> **v5 の場合**: v5 は絵文字を制御に使いません。NoaTTS が絵文字を外し、上の表と同じ意味の日本語の指示文（Style caption）にして渡します。v5 の聞き比べでは、笑い・怒りははっきりとは出ませんでした。
 
 ---
 
@@ -471,7 +497,7 @@ assets/ docs/ voices/ presets/   素材・データ
 
 ## 更新履歴
 
-変更点は [CHANGELOG.md](CHANGELOG.md) を参照してください。最新版は **v1.4.2** です。直近の変更は[最近の更新](#whats-new)にまとめています。
+変更点は [CHANGELOG.md](CHANGELOG.md) を参照してください。最新版は **v1.5.0** です。直近の変更は[最近の更新](#whats-new)にまとめています。
 
 ---
 
@@ -481,6 +507,7 @@ assets/ docs/ voices/ presets/   素材・データ
 使用する TTS モデルや同梱ボイスのライセンスは、各提供元の条項に従います。
 
 - **Irodori-TTS**（既定エンジン） — コード・モデルともに **MIT ライセンス**で、**商用利用が可能**です（[コード](https://github.com/Aratako/Irodori-TTS) / [モデルカード](https://huggingface.co/Aratako/Irodori-TTS-500M-v3)）。
+  v5 のモデル（[Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) / [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF)）も **MIT ライセンス**です。
   ただし、**本人の同意なく実在の人物（声優・有名人など）の声をクローンすること、ディープフェイクや誤情報の作成は禁止**されています。
 - **Qwen3-TTS** — 各提供元（[Qwen3-TTS-streaming](https://github.com/dffdeeq/Qwen3-TTS-streaming) / [Qwen 公式](https://huggingface.co/Qwen)）のライセンスをご確認ください。
 

@@ -27,6 +27,7 @@ The tricky settings? The mascot "Noa" walks you through them right on screen.
 
 | Version | Highlights |
 |---|---|
+| **v1.5.0** | **Irodori-TTS v5 support** (experimental, source installs only). Read-aloud and the Voice Studio can both generate with v5, including voice design ([details](#irodori-v5)) |
 | **v1.4.2** | README refresh (this section and the Design → Clone card guide) |
 | **v1.4.1** | **Update in place with the installer.** You can update while the app is running; your voices, settings and reading-dictionary edits are kept |
 | **v1.4.0** | **Save a designed voice straight as a clone card** ([guide](#design-to-clone)) / **voice cleanup with a trash bin** / unified read-aloud API options |
@@ -128,6 +129,27 @@ Other apps and scripts can call it too (**[OpenAI TTS API compatible](#http-api)
 
 > Test read-aloud, the emotion-emoji palette, and API usage are all on this screen.
 > ![Test read-aloud and API](assets/screenshots/tts-api.png)
+
+<a id="irodori-v5"></a>
+
+### ⚡ Irodori-TTS v5 (experimental, v1.5.0+)
+Switch Irodori-TTS between **v3 and v5** from the tray menu "🔁 読み上げエンジン" (read-aloud engine). For now this works **only when running from source**; the portable and installer builds do not include it yet.
+
+- **Fast** — the default is the official fast model [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF). One sentence took 0.7–1.1 s, versus 2.6–3.4 s with v3 (measured on an RTX 5090).
+- **Voice Studio uses v5 too** — while v5 is selected, cloning, previews, tuning and batch generation in the Studio also use v5. Generation is handled by the read-aloud daemon, so **the daemon must be running**.
+- **Voice design with v5** — only when designing a voice from a description, the original model [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) is loaded (the fast model cannot read voice descriptions). The first time takes about a minute (≈4.5 GB download plus loading), and it uses about 4.5 GB of extra VRAM while in use. It is unloaded automatically after a while.
+- **Reading designed voices** — the fast model reads a designed voice using the card's sample audio (`sample.wav`) as the reference. Designed voices without a sample cannot be read.
+- **Emotion emojis** — v5 does not use emojis for control, so NoaTTS removes them and passes an equivalent Japanese instruction instead (the [emoji table](#emotion-emoji) still applies).
+- Lightweight mode (int4) is v3 only. v5 audio carries the upstream default watermark (SilentCipher).
+
+**How to enable** (source installs)
+1. Create the separate Python environment for v5 (needs Python 3.12 and [uv](https://docs.astral.sh/uv/)):
+   ```powershell
+   pwsh scripts/setup_v5_env.ps1
+   ```
+2. In the tray menu, choose "🔁 読み上げエンジン" → "v5 (試験中)". The daemon restarts with v5 (model loading takes tens of seconds).
+
+> v5 needs library versions that conflict with the main app (Qwen3-TTS and Irodori v3), so it runs in its own Python environment. v3 and v5 share port 7870 and never run at the same time.
 
 ---
 
@@ -364,6 +386,8 @@ While the `tts_auto.flag` file exists, changes to the contents of `_tts_say.txt`
 
 ---
 
+<a id="emotion-emoji"></a>
+
 ## Emotion emojis (Irodori)
 
 In the Irodori engine, embedding emotion emojis in the read-aloud text lets **only the emotion ride on top while the voice (reference audio) stays the same**. Repeating the same emoji strengthens the effect (measured: a single 😭 increases audio length by +30%, 😭×3 by +130%). Ordinary decorative emojis are stripped, but these emotion emojis are kept and interpreted.
@@ -448,7 +472,7 @@ The `.py` files directly at the root are the entry points (`app.py` / `tray.py` 
 
 ## Changelog
 
-For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v1.4.2**. Recent changes are summarized in [What's new](#whats-new).
+For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v1.5.0**. Recent changes are summarized in [What's new](#whats-new).
 
 ---
 

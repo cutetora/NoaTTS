@@ -1,0 +1,135 @@
+"""Voice Studio から Irodori-TTS v5 を使うためのエンジン (TTSEngine 互換の呼び方)。
+
+v5 は transformers 5 系が要り、スタジオの環境 (Qwen3-TTS / Irodori v3 が 4 系に固定) に載らない。
+そこで生成は読み上げ daemon (v5 の環境で動いている) の POST /synth に頼む。モデルは daemon が持つので、
+スタジオ側で VRAM は使わない。daemon が止まっている時は v3 に切り替えずエラーにする (声が混ざるため)。
+"""
+import io
+import json
+import os
+import random
+import urllib.error
+import urllib.request
+
+import numpy as np
+
+# daemon と同じ規則でポートを決める (daemon/runtime.py の HTTP_PORT)
+_PORT = int(os.environ.get("NOATTS_HTTP_PORT") or 7870)
+_BASE = f"http://127.0.0.1:{_PORT}"
+
+
+class DaemonUnavailable(RuntimeError):
+    pass
+
+
+class RemoteV5Engine:
+    """スタジオ用の v5 エンジン。生成はすべて daemon の /synth。"""
+
+    # generate_for_script_row に sample_audio (カードの sample.wav) を渡してもらう印。daemon の worker と同じ
+    accepts_sample_audio = True
+
+    def __init__(self, base_url: str = _BASE):
+        self.base_url = base_url
+
+    # ── 状態 ──
+
+    def _health(self, timeout: float = 3.0) -> dict:
+        try:
+            with urllib.request.urlopen(self.base_url + "/health", timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            return {}
+
+    @property
+    def loaded_models(self) -> list[str]:
+        # スタジオは「読み込み中」表示の判定にだけ使う。daemon が持っているので常に読み込み済み扱い
+        return ["irodori_v5", "clone", "design", "custom"]
+
+    def _load_model(self, voice_type: str = "", on_progress=None):
+        """daemon が v5 で立っているかを確かめる (モデルの読み込みは daemon がする)。"""
+        h = self._health()
+        if not h.get("ok"):
+            raise DaemonUnavailable("読み上げ daemon が起動していません。トレイから起動してください")
+        if h.get("engine") != "v5":
+            raise DaemonUnavailable("読み上げ daemon が v5 ではありません。トレイの「読み上げエンジン」を確認してください")
+        return h
+
+    def unload(self, voice_type: str | None = None):
+        """モデルは daemon の持ち物なので、スタジオからは外さない。"""
+
+    def release_vd(self):
+        pass
+
+    # ── 生成 ──
+
+    def _synth(self, text: str, *, timeout: float = 300.0, **fields) -> tuple[np.ndarray, int]:
+        import soundfile as sf
+        body = json.dumps({"text": text, **fields}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(self.base_url + "/synth", data=body, method="POST",
+                                     headers={"Content-Type": "application/json; charset=utf-8"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = r.read()
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read().decode("utf-8")).get("error", "")
+            except Exception:
+                msg = ""
+            raise RuntimeError(f"v5 の生成に失敗しました ({e.code}): {msg}") from None
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            raise DaemonUnavailable(f"読み上げ daemon に繋がりません: {e}") from None
+        wav, sr = sf.read(io.BytesIO(data), dtype="float32")
+        if wav.ndim > 1:
+            wav = wav.mean(axis=1)
+        return wav, int(sr)
+
+    @staticmethod
+    def _seed(seed) -> int:
+        # -1 (ランダム) もここで決めて送る。ボイスデザインは使った seed をカードに残すため
+        s = int(seed) if seed is not None else -1
+        return s if s >= 0 else random.randint(0, 2**31 - 1)
+
+    def generate_voice_clone(self, text: str, language: str = "Japanese", ref_audio: str = "",
+                             ref_text: str = "", voice_clone_prompt=None, temperature: float = -1.0,
+                             seed: int = -1, clone_caption: str = "") -> list[tuple[np.ndarray, int]]:
+        """ref_text・voice_clone_prompt (v3 の latent キャッシュ)・temperature は v5 では使わない。"""
+        return [self._synth(text, voice_type="clone", ref_audio=ref_audio or "",
+                            seed=self._seed(seed), style_caption=clone_caption or "")]
+
+    def generate_voice_design(self, text: str, language: str = "Japanese", instruct: str = "",
+                              num_samples: int = 1, seed: int = -1):
+        """声の説明 (instruct) から作る。daemon が v5 の元モデルをその時だけ読み込む
+        (初回は取得と読み込みで数十秒〜数分)。返り値は [((wav, sr), seed), ...]。"""
+        results = []
+        for _ in range(int(num_samples)):
+            s = self._seed(seed)
+            wav_sr = self._synth(text, voice_type="design", design=True, voice_description=instruct,
+                                 seed=s, timeout=900.0)
+            results.append((wav_sr, s))
+        return results
+
+    def generate_custom_voice(self, text: str, language: str = "Japanese", speaker: str = "",
+                              instruct: str = "", num_samples: int = 1) -> list[tuple[np.ndarray, int]]:
+        """v5 に話者プリセットは無いので、参照なしで作る (v3 の Irodori と同じ扱い)。"""
+        return [self._synth(text, voice_type="custom", seed=self._seed(-1)) for _ in range(int(num_samples))]
+
+    def generate_for_script_row(self, voice_type: str, text: str, language: str = "Japanese",
+                                instruct: str = "", speaker: str = "", ref_audio: str = "",
+                                ref_text: str = "", voice_description: str = "", seed: int = -1,
+                                voice_clone_prompt=None, clone_temperature: float = -1.0,
+                                clone_caption: str = "", sample_audio: str = "") -> tuple[np.ndarray, int]:
+        """台本の 1 行。デザイン声は daemon の読み上げと同じく sample.wav を参照にして MF で読む。"""
+        return self._synth(text, voice_type=voice_type, ref_audio=ref_audio or "",
+                           voice_description=voice_description or instruct or "",
+                           sample_audio=sample_audio or "", seed=self._seed(seed),
+                           style_caption=clone_caption or "")
+
+    @staticmethod
+    def build_instruct(attribute: str, emotion: str, instruction: str, template: str) -> str:
+        """声の説明文を組み立てる (IrodoriEngine.build_instruct と同じ)。"""
+        return "、".join(p.strip() for p in (attribute, emotion, instruction) if p and p.strip())
+
+    def extract_clone_prompt(self, ref_audio: str, ref_text: str):
+        """v5 は v3 の clone_prompt.pt を使わない。参照音声のパスを返すとカードには何も書かれない。"""
+        return ref_audio
+

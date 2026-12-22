@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from engine.engine_control import cfg, vm, monitor, get_engine, mark_generating
+from engine.engine_control import cfg, vm, monitor, get_engine, mark_generating, sample_audio_kw
 from engine.text_utils import normalize_tts_text
 from engine.audio_utils import (
     trim_silence, trim_interior_pauses, adjust_speed, check_audio_duration,
@@ -128,6 +128,7 @@ def _generate_row_audio(eng, vc, text, retry_instruct, use_seed, clone_prompt,
         voice_clone_prompt=clone_prompt,
         clone_temperature=clone_temp,
         clone_caption=clone_caption,
+        **sample_audio_kw(eng, vc),
     )
     wav = trim_silence(wav, sr)
     if getattr(vc, "max_pause_sec", 0.0) > 0:
