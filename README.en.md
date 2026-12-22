@@ -245,7 +245,7 @@ There are two ways, depending on how you want to use it. **If you just want to u
 
 > ⚠️ `setup.bat` **automatically checks for an NVIDIA GPU and auto-detects the GPU's CUDA version** to install the matching PyTorch (auto-selects cu128 / cu126). If winget is available, it also auto-installs git / Python. In environments without winget, install git / Python manually before running it.
 
-When it's done, launch with `run_tray.bat` (or `NoaTTS.exe`). If a `venv` exists, each bat / exe uses it automatically. The models are already fetched during setup, so you can use it immediately after launch.
+When it's done, launch with `run_tray.bat` (or `NoaTTS.exe`). If a `venv` (or `.venv`) exists, each bat / exe uses it automatically. The models are already fetched during setup, so you can use it immediately after launch.
 
 ### Manual setup
 

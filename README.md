@@ -255,7 +255,7 @@ flowchart LR
 
 > ⚠️ `setup.bat` は **NVIDIA GPU を自動チェックし、GPU の CUDA バージョンも自動検出**して合う PyTorch を導入します（cu128 / cu126 を自動選択）。winget があれば git / Python も自動導入。winget が無い環境では、git / Python を手動で入れてから実行してください。
 
-終わったら `run_tray.bat`（または `NoaTTS.exe`）で起動します。`venv` があれば各 bat / exe は自動でそれを使います。モデルは setup 時に取得済みなので、起動後すぐ使えます。
+終わったら `run_tray.bat`（または `NoaTTS.exe`）で起動します。`venv`（または `.venv`）があれば各 bat / exe は自動でそれを使います。モデルは setup 時に取得済みなので、起動後すぐ使えます。
 
 ### 手動セットアップ
 

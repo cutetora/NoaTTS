@@ -71,8 +71,11 @@
 - **同梱 Python を 3.11 → 3.12 に上げたので、古い `python\` に上書きすると 3.11 の site-packages が混ざって起動できない。**
   インストーラーは `python\python311.dll` があれば `python\` を丸ごと消す（`[InstallDelete]` の `IsOldPython`）。ZIP 版は新しいフォルダに展開してもらう。
   次に Python の版を上げる時も、判定の DLL 名を足すこと。
-- **`NoaTTS.exe`（PyInstaller 製）はリポジトリに入っている既存のバイナリ。** 開発時のフォールバック（`pyw -3.11`）は exe に焼き込まれたまま。
-  配布版は同梱の `python\` を使うので影響しないが、`noa_launcher.py` を変えたら exe も作り直す。
+- **`NoaTTS.exe`（PyInstaller 製）はリポジトリに入っているバイナリ。`noa_launcher.py` を変えたら exe も作り直してコミットする。**
+  作り直し忘れで、v2.0.0 の直後は開発フォルダの exe が `pyw -3.11` でトレイを立て、daemon が無言で落ちていた（2026-12-22 に作り直し）。
+  作り方: `uvx --python 3.12 --from pyinstaller pyinstaller --onefile --noconsole --icon <絶対パス>\assets\noa.ico --name NoaTTS noa_launcher.py`
+  （`--specpath` を変えると `--icon` の相対パスはそこ基準になるので絶対パスで渡す）。
+- **トレイは daemon の出力を `logs\daemon.log` に残し、待ち受け前に落ちたらトースト通知を出す。** 以前は出力を捨てていて、起動失敗に気づけなかった。
 - **試験用に別ポートで立てる時は環境変数を使う。** `NOATTS_HTTP_PORT` / `NOATTS_PIPE_NAME`（`\\.\pipe\` から書く。名前だけだと pipe 作成に失敗して daemon が終了する）/
   `NOATTS_PID_FILE`。どれかを忘れると本番の daemon とぶつかる。
 - **v5 に感情の絵文字をそのまま渡さない。** 制御には使われず、音声が伸びる（中央値 +0.8 秒、最大 +2 秒）。v5 の engine は絵文字を外して
