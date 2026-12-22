@@ -31,6 +31,7 @@ The tricky settings? The mascot "Noa" walks you through them right on screen.
 
 | Version | Highlights |
 |---|---|
+| **v2.0.1** | The tray now notifies you if read-aloud stops while starting up. Fixed `NoaTTS.exe` in a development folder launching with an old Python |
 | **v2.0.0** | **Runs on Irodori-TTS v5 alone.** Read-aloud is faster (about 1 s per sentence), and voice design also uses v5. Qwen3-TTS, Irodori v3 and Lightweight mode have been removed ([details](#irodori-v5) · [notes on updating from v1](#upgrade-v2)) |
 | **v1.4.2** | README refresh (this section and the Design → Clone card guide) |
 | **v1.4.1** | **Update in place with the installer.** You can update while the app is running; your voices, settings and reading-dictionary edits are kept |
