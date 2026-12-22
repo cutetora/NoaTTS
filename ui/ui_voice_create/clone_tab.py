@@ -1,35 +1,22 @@
-"""C. ボイスクローン タブ (参照音声+書き起こし、BGM除去付き)。
-
-vc_ref_text を返す (エンジン切替時に設定タブが表示/ラベルを書き換えるため)。"""
+"""B. ボイスクローン タブ (参照音声から声をまねる、BGM除去付き)。"""
 import gradio as gr
 
-from engine.tts_engine import TTSEngine
-from engine.engine_control import cfg
 from engine.audio_utils import trim_interior_pauses, adjust_speed
 from voice.voice_creation import gen_voice_clone, remove_bgm, save_voice_action
 
 
 def build_clone_tab():
-    # ── C. VoiceClone ──
-    with gr.Tab("C. ボイスクローン [両エンジン対応]", elem_id="tut-tab-clone"):
+    # ── B. VoiceClone ──
+    with gr.Tab("B. ボイスクローン", elem_id="tut-tab-clone"):
         vc_audios = gr.State([])
         with gr.Row():
             # 左カラム: 入力・操作・保存
             with gr.Column(scale=1):
-                vc_lang = gr.Dropdown(
-                    choices=TTSEngine.LANGUAGES, value="Japanese", label="言語"
-                )
+                vc_lang = gr.State("Japanese")
                 vc_ref_audio = gr.Audio(label="参照音声 (3〜10秒)", type="filepath", elem_id="tut-ref-audio")
                 vc_bgm_btn = gr.Button("BGM除去 (Demucs)")
-                # Irodoriは ref_text を内部で使わない(参照音声のみでクローン)。
-                # エンジンに応じてラベル/必須表示を出し分け、Irodoriでは非表示にする。
-                _irodori = (cfg.tts_engine_type == "irodori")
-                vc_ref_text = gr.Textbox(
-                    label="参照音声の書き起こし (必須)" if not _irodori else "参照音声の書き起こし (Irodoriでは不要)",
-                    placeholder="参照音声で話されている内容をテキストで入力",
-                    elem_id="tut-ref-text",
-                    visible=not _irodori,
-                )
+                # Irodori は書き起こしを使わない (参照音声だけでまねる)。カードの ref_text 欄のために残して隠す
+                vc_ref_text = gr.Textbox(label="参照音声の書き起こし", visible=False)
                 vc_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。")
                 with gr.Row():
                     vc_speed = gr.Slider(0.7, 1.5, value=1.0, step=0.05, label="試聴用 話速", info="1.0=等倍")

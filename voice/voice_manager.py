@@ -12,7 +12,7 @@ class VoiceConfig:
     language: str = "Japanese"
     # Character attribute (used as top-priority instruct in batch generation)
     attribute: str = ""
-    # CustomVoice
+    # CustomVoice (v1 の Qwen3。v5 では使わない)
     speaker: str = ""
     # VoiceDesign
     voice_description: str = ""
@@ -20,9 +20,9 @@ class VoiceConfig:
     # VoiceClone
     ref_audio_path: str = ""
     ref_text: str = ""
-    clone_temperature: float = -1.0  # -1 = default, 0.1-1.0 = fixed
-    clone_prompt_path: str = ""  # cached voice_clone_prompt file
-    # Irodori VoiceDesign クローンの既定感情/スタイル (caption)。
+    clone_temperature: float = -1.0  # v1 のエンジン用。v5 では使わない
+    clone_prompt_path: str = ""  # v1 のエンジンの prompt キャッシュ。v5 では読まない
+    # 既定の感情・話し方 (v5 の Style caption)。
     # 空なら無し。デーモン読み上げ・バッチ生成でこの声の基底トーンとして使う。
     default_caption: str = ""
     # 話速 (生成後のtime_stretch倍率: 1.0=等倍, 1.2=20%速く, 0.9=10%遅く)

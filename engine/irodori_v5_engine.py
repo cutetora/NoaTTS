@@ -1,13 +1,12 @@
 """
-Irodori-TTS v5 engine wrapper (daemon が使う IrodoriEngine と同じ呼び方)。
+Irodori-TTS v5 engine wrapper. 読み上げ daemon が持つ (Voice Studio は daemon の /synth 経由で使う)。
 
-本体の環境では動かない (v5 は Python 3.12 以上・transformers 5 系が必要)。
-.venv-v5 の環境で、NOATTS_ENGINE=irodori_v5 の daemon からだけ読み込む。
+v5 は Python 3.12 以上・transformers 5 系が必要。
 
-v3 との違い:
+知らないと壊すこと:
 - 感情の絵文字は制御に使われない。そのまま渡すと音声が伸びるので、外して Style caption に置き換える。
 - 参照音声は ref_wav をそのまま渡す。v5 のランタイムがファイル (パス・更新時刻・サイズ) ごとに
-  エンコード結果をメモリに持つので、v3 の clone_prompt.pt (v3 でエンコードしたもの) は使わない。
+  エンコード結果をメモリに持つので、v1 のカードの clone_prompt キャッシュは使わない。
 - 既定の MeanFlow 版は Voice caption (声の説明文) を受け付けない。デザイン声のカードは
   サンプル音声 (sample.wav) を参照音声にして読む。
 """
@@ -45,7 +44,7 @@ class IrodoriV5Engine:
 
     SPEAKERS = []
     LANGUAGES = ["Japanese"]
-    # daemon がデザイン声のサンプル音声を渡してよいか (v3 の IrodoriEngine は受け取らない)
+    # generate_for_script_row が sample_audio (デザイン声の sample.wav) を受け取る印
     accepts_sample_audio = True
 
     def __init__(self, device: str = "cuda:0", checkpoint: str | None = None):
@@ -55,7 +54,7 @@ class IrodoriV5Engine:
 
     @property
     def cache_tag(self) -> str:
-        """音声キャッシュのキーに足す文字列。v3 で作った WAV を v5 で使い回さないため。"""
+        """音声キャッシュのキーに足す文字列。v1 (Irodori v3) で作った WAV を使い回さないため。"""
         return f"v5:{self.checkpoint}"
 
     @property
@@ -91,9 +90,6 @@ class IrodoriV5Engine:
             return True
         from irodori_tts.checkpoint import meanflow_supports_voice_caption
         return bool(meanflow_supports_voice_caption(rt.model_cfg, rt.train_cfg))
-
-    def release_vd(self):
-        """v3 の VoiceDesign 第二ランタイム解放の互換。v5 は 1 つのモデルで済むので何もしない。"""
 
     def unload(self, voice_type: str | None = None):
         if self._runtime is not None:
@@ -146,7 +142,7 @@ class IrodoriV5Engine:
         sample_audio: str = "",
     ) -> tuple[np.ndarray, int]:
         """1 文を生成する。clone_caption (カードの既定感情・HTTP の一時指定) は Style caption になる。
-        voice_clone_prompt (v3 の latent キャッシュ) と clone_temperature は v5 では使わない。"""
+        voice_clone_prompt と clone_temperature は v5 では使わない (v1 のエンジンと同じ呼び方にするため受け取る)。"""
         import os
 
         style = (clone_caption or "").strip() or None

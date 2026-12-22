@@ -1,9 +1,9 @@
-# v5 daemon 用の Python 環境 (.venv-v5) を作る。開発機用。配布版の作り方は別途。
-# 使い方: pwsh scripts/setup_v5_env.ps1
+# 開発用の Python 環境 (.venv、Python 3.12) を作る。配布版は first_run_setup.bat が同じ手順で入れる。
+# 使い方: pwsh scripts/setup_dev_env.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$venv = Join-Path $root ".venv-v5"
+$venv = Join-Path $root ".venv"
 $py = Join-Path $venv "Scripts\python.exe"
 
 if (-not (Test-Path $py)) {
@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw "torchcodec の導入に失敗" }
 $cons = Join-Path $venv "torch-constraints.txt"
 & $py -c "import importlib.metadata as m; print('\n'.join(f'{p}=={m.version(p)}' for p in ['torch','torchaudio','torchcodec']))" |
     Set-Content -Encoding utf8 $cons
-uv pip install --python $py -r (Join-Path $root "requirements-v5.txt") -c $cons `
+uv pip install --python $py -r (Join-Path $root "requirements.txt") -c $cons `
     --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
 if ($LASTEXITCODE -ne 0) { throw "依存の導入に失敗" }
-& $py -c "import torch, irodori_tts; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
+& $py -c "import torch, irodori_tts, gradio; print('torch', torch.__version__, 'cuda', torch.cuda.is_available(), 'gradio', gradio.__version__)"

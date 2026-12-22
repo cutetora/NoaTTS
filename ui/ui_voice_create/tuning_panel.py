@@ -1,7 +1,6 @@
 """保存済みボイス調整パネルの UI 部品と配線。
 
-ロジックは tuning_logic.py (UI非依存)。(tune_temp, tune_extract_btn) を返す
-(エンジン切替時に設定タブが無効化/非表示を切り替えるため)。"""
+ロジックは tuning_logic.py (UI非依存)。"""
 import gradio as gr
 
 from engine.engine_control import cfg, vm
@@ -42,7 +41,7 @@ def _delete_to_trash(name, allow):
 def build_tuning_panel():
     # ── Saved Voice Tuning (旧「保存済みボイス一覧」を統合) ──
     gr.Markdown("---\n#### 保存済みボイス調整")
-    gr.Markdown("*保存済みのボイスを選んで、seed・話速・temperature・promptキャッシュを調整・試聴します*")
+    gr.Markdown("*保存済みのボイスを選んで、seed・話速・ポーズ・既定の感情を調整して試聴します*")
     tune_seed_states = [gr.State(-1) for _ in range(5)]
     tune_audio_components = []
     tune_adopt_btns = []
@@ -55,39 +54,34 @@ def build_tuning_panel():
                     label="調整するボイス", interactive=True,
                 )
                 tune_refresh_btn = gr.Button("更新")
-            # Temperature と Prompt抽出は Qwen3クローン専用。
-            # Irodori は temperature を内部で無視し、prompt は latent(.pt) 方式。
-            _is_iro = (cfg.tts_engine_type == "irodori")
+            # Temperature と prompt キャッシュは v1 (Qwen3 / Irodori v3) のカードの項目。v5 は使わないので隠し、
+            # カードの値を読み書きする配線だけ残している
             with gr.Row():
                 tune_temp = gr.Slider(
-                    0.1, 1.0, value=0.3, step=0.05, label="Temperature",
-                    info="0.3推奨。低=安定/高=表現豊か" if not _is_iro else "Irodoriでは無効 (Qwen3クローン専用)",
-                    interactive=not _is_iro,
+                    0.1, 1.0, value=0.3, step=0.05, label="Temperature", visible=False,
                 )
                 tune_seed = gr.Number(label="Seed", info="-1=ランダム/固定値推奨", value=42, precision=0)
             with gr.Row():
                 tune_speed = gr.Slider(0.7, 1.5, value=1.0, step=0.05, label="話速", info="1.0=等倍。上げると速い")
                 tune_max_pause = gr.Slider(0.0, 1.0, value=0.0, step=0.05, label="ポーズ上限秒", info="0=無効。間を短縮")
-            tune_prompt_status = gr.Textbox(label="Promptキャッシュ状態", interactive=False)
+            tune_prompt_status = gr.Textbox(label="Promptキャッシュ状態", interactive=False, visible=False)
             tune_extract_btn = gr.Button(
-                "Promptを抽出してキャッシュ", variant="secondary", visible=not _is_iro,
+                "Promptを抽出してキャッシュ", variant="secondary", visible=False,
             )
             tune_test_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。")
-            # 絵文字パレット: テスト文に感情絵文字を挿入する (Irodoriクローンで強く効く)。
-            # 同じ絵文字を重ねるほど効果が強まる。caption方式より明確に感情が乗る。
-            gr.Markdown("感情絵文字を挿入 (文中に入れると声に乗る・重ねると強調):")
+            # 絵文字パレット: テスト文に感情絵文字を挿入する。v5 は絵文字を外して Style caption (日本語の指示文) にする
+            gr.Markdown("感情絵文字を挿入 (文中に入れると、その感情の指示になります):")
             _emoji_btns = []
             with gr.Row():
                 for _emo, _label, _desc in EMOTION_EMOJI:
                     _b = gr.Button(f"{_emo} {_label}", variant="secondary", size="sm")
                     _emoji_btns.append((_b, _emo))
-            # 指示/感情(caption方式): 試聴に使うと同時に「設定をカードに保存」で
-            # 既定感情(default_caption)として保存され、daemon読み上げ・バッチ生成に
-            # 恒久反映される (design/clone)。「同じ声のまま感情だけ変える」の指定欄。
+            # 既定感情 (Style caption): 試聴に使うと同時に「設定をカードに保存」で default_caption として保存され、
+            # daemon の読み上げ・一括生成に反映される。声は参照音声のまま、話し方だけを変える欄。
             tune_emotion = gr.Textbox(
-                label="既定感情 / 指示 (保存対象)",
-                placeholder="例: 落ち着いた低い声で / 嬉しそうに  (空なら感情指定なし)",
-                info="保存すると この声の既定感情になり、読み上げ本体に反映されます (design/clone)。感情演技は上の絵文字の方が強く効きます",
+                label="既定感情 / 話し方 (保存対象)",
+                placeholder="例: 落ち着いた口調で / 嬉しそうに  (空なら指定なし)",
+                info="保存すると この声の既定の感情・話し方になり、読み上げにも反映されます。声そのものは参照音声のまま変わりません",
             )
             with gr.Row():
                 tune_test_btn = gr.Button("試聴", variant="primary")
@@ -118,7 +112,7 @@ def build_tuning_panel():
     tune_audio5 = tune_audio_components[4]
 
 
-    # 絵文字ボタン: クリックでテスト文の末尾に絵文字を追加 (重ねると強調)
+    # 絵文字ボタン: クリックでテスト文の末尾に絵文字を追加
     for _btn, _emo in _emoji_btns:
         _btn.click(
             lambda cur, e=_emo: (cur or "") + e,

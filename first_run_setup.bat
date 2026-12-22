@@ -19,7 +19,7 @@ set "PPY=python\python.exe"
 
 echo.
 echo === NoaTTS first-run setup ===
-echo  Downloading required libraries (~4GB). First run only, takes a few minutes.
+echo  Downloading required libraries (~4GB) and the TTS model (~4.5GB). First run only.
 echo.
 
 REM --- 0) sanity: bundled python must exist ---
@@ -27,37 +27,42 @@ if not exist "%PPY%" goto :no_python
 
 "%PPY%" -m pip install --upgrade pip
 
-REM --- 1) detect GPU / CUDA (falls back to cu121, warns if no GPU) ---
-set "CUDA_TAG=cu121"
+REM --- 1) detect GPU / CUDA (cu128 / cu126; "old" = driver too old, "none" = no GPU) ---
+set "CUDA_TAG="
 for /f "delims=" %%i in ('"%PPY%" detect_cuda.py 2^>nul') do set "CUDA_TAG=%%i"
-if "%CUDA_TAG%"=="" set "CUDA_TAG=cu121"
+if "%CUDA_TAG%"=="" set "CUDA_TAG=none"
 if /I "%CUDA_TAG%"=="none" goto :no_gpu
-goto :install_torch
+if /I "%CUDA_TAG%"=="old" goto :old_driver
+goto :install_deps
 
 :no_gpu
 echo.
 echo [WARN] No NVIDIA GPU / driver detected by nvidia-smi.
-echo        NoaTTS needs an NVIDIA GPU with an up-to-date driver.
-echo        Continuing with a default CUDA build, but it may not run.
+echo        NoaTTS needs an NVIDIA GPU (VRAM 6GB or more) with an up-to-date driver.
+echo        Continuing with the CUDA 12.8 build, but it may not run.
 echo        Install the latest NVIDIA driver and re-run this if it fails.
 echo.
-set "CUDA_TAG=cu121"
+set "CUDA_TAG=cu128"
+goto :install_deps
 
-:install_torch
-REM --- 2) install torch (CUDA-matched) ---
-echo [1/3] Installing torch (CUDA=%CUDA_TAG%) ...
-"%PPY%" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/%CUDA_TAG%
-if errorlevel 1 goto :torch_fail
+:old_driver
+echo.
+echo [WARN] Your NVIDIA driver is too old (CUDA 12.6 or newer is required).
+echo        Continuing, but NoaTTS will not use the GPU until you update the driver:
+echo        https://www.nvidia.com/Download/index.aspx
+echo.
+set "CUDA_TAG=cu126"
 
-REM --- 3) install the rest of the dependencies ---
-echo [2/3] Installing remaining dependencies ...
-"%PPY%" -m pip install -r requirements.txt
+:install_deps
+REM --- 2) torch (CUDA-matched) + the rest, with torch pinned (install_deps.py) ---
+echo [1/2] Installing torch (CUDA=%CUDA_TAG%) and dependencies ...
+"%PPY%" install_deps.py %CUDA_TAG%
 if errorlevel 1 goto :deps_fail
 
-REM --- 4) pre-download the default TTS model (Irodori-TTS-500M) ---
+REM --- 3) pre-download the default TTS model (Irodori-TTS v5 MF) ---
 REM     Done now so the FIRST launch is instant. Non-fatal: if it fails,
 REM     the app re-fetches the model on first launch.
-echo [3/3] Downloading the TTS model (Irodori-TTS-500M, a few GB) ...
+echo [2/2] Downloading the TTS model (Irodori-TTS v5, about 4.5GB) ...
 "%PPY%" download_models.py
 if errorlevel 1 echo [WARN] Model pre-download did not finish (will retry on first launch).
 
@@ -71,22 +76,13 @@ echo [ERROR] Bundled Python not found: %PPY%
 echo         The folder looks broken. Re-extract the ZIP and try again.
 goto :fail
 
-:torch_fail
-echo.
-echo [ERROR] Failed to install torch.
-echo   Likely causes:
-echo     - No internet connection / proxy blocking the download
-echo     - download.pytorch.org is unreachable
-echo   Fix your connection, then run NoaTTS again (setup re-runs automatically).
-goto :fail
-
 :deps_fail
 echo.
 echo [ERROR] Failed to install dependencies.
 echo   Likely causes:
 echo     - 'git' is not installed (some engines are pulled from GitHub)
 echo       install Git for Windows: https://git-scm.com/download/win
-echo     - Internet connection dropped mid-download
+echo     - Internet connection dropped mid-download / download.pytorch.org unreachable
 echo   Fix the above, then run NoaTTS again.
 goto :fail
 

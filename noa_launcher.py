@@ -85,11 +85,12 @@ def main():
         return
 
     # --- 開発環境など: venv / py ランチャー / PATH の python を順に試す ---
-    venv_pyw = base / "venv" / "Scripts" / "pythonw.exe"
     candidates = []
-    if venv_pyw.exists():
-        candidates.append([str(venv_pyw), str(tray)])
-    candidates += [["pyw", "-3.11", str(tray)],
+    for venv in ("venv", ".venv"):
+        venv_pyw = base / venv / "Scripts" / "pythonw.exe"
+        if venv_pyw.exists():
+            candidates.append([str(venv_pyw), str(tray)])
+    candidates += [["pyw", "-3.12", str(tray)],
                    ["pythonw", str(tray)],
                    ["python", str(tray)]]
     for cmd in candidates:

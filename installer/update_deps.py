@@ -2,7 +2,7 @@
 
 installer.iss の [Code] から、同梱の python\python.exe で呼ばれる: python -I update_deps.py <インストール先>
 
-- torch / torchaudio / torchvision は、今入っている版に固定する (constraints)。requirements.txt や git 依存の
+- torch / torchaudio / torchvision / torchcodec は、今入っている版に固定する (constraints)。requirements.txt や git 依存の
   先が別の版の torch を要求しても、PyPI の CPU 版に置き換わらず、pip が失敗して止まる (CUDA 版は守られる)。
 - 成功したときだけ、python\.req_sha256 に requirements.txt のハッシュを書く。失敗したら書かないので、
   インストーラーを再実行すると再試行される。
@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-TORCH_FAMILY = ("torch", "torchaudio", "torchvision")
+TORCH_FAMILY = ("torch", "torchaudio", "torchvision", "torchcodec")
 
 
 def main() -> int:

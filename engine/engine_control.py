@@ -14,12 +14,12 @@ from pathlib import Path
 
 from config import AppConfig, BASE_DIR
 from voice.voice_manager import VoiceManager
-from engine.tts_engine import TTSEngine
+from engine.remote_v5_engine import RemoteV5Engine
 
 # ── Globals ──
 cfg = AppConfig.load()
 vm = VoiceManager(cfg.voices_dir)
-engine: TTSEngine | None = None
+engine: RemoteV5Engine | None = None
 preload_status: str = "未ロード"
 
 # トレイアプリ向け状態フラグ
@@ -62,38 +62,6 @@ def unload_engine_action():
     except Exception:
         pass
     return "✅ モデルを退避しました (VRAM解放)"
-
-
-_idle_watchdog_started = False
-
-
-def start_idle_unload_watchdog(poll_sec: float = 15.0):
-    """軽量モード時、UIエンジンが一定時間アイドルなら自動で退避するウォッチドッグ。
-    既存の is_generating / engine_loaded_at / unload_engine_action を使う。
-    cfg.lightweight_mode と cfg.ui_idle_unload_sec を毎回参照するので、UIトグルの
-    変更が即時に効く。多重起動はしない (アプリ起動時に1回だけ呼ぶ)。"""
-    global _idle_watchdog_started
-    if _idle_watchdog_started:
-        return
-    _idle_watchdog_started = True
-
-    def _watch():
-        while True:
-            time.sleep(poll_sec)
-            try:
-                idle_sec = int(getattr(cfg, "ui_idle_unload_sec", 0) or 0)
-                if not getattr(cfg, "lightweight_mode", False) or idle_sec <= 0:
-                    continue
-                if engine is None or is_generating:
-                    continue
-                if engine_loaded_at <= 0:
-                    continue
-                if (time.time() - engine_loaded_at) >= idle_sec:
-                    unload_engine_action()
-            except Exception:
-                pass
-
-    threading.Thread(target=_watch, daemon=True).start()
 
 
 # ── Voice Studio(app.py) の VRAM をファイルに書き出す ──────────
@@ -201,33 +169,18 @@ class ActivityMonitor:
 monitor = ActivityMonitor()
 
 
+def sample_audio_kw(eng, vc) -> dict:
+    """generate_for_script_row の追加引数。デザイン声はカードの sample.wav を参照音声にして読む。"""
+    return {"sample_audio": getattr(vc, "sample_audio_path", "") or ""}
+
+
 def get_engine():
-    """Return engine based on config.tts_engine_type (qwen3 or irodori)."""
+    """Voice Studio の生成エンジン。モデルは読み上げ daemon が持ち、生成は daemon の /synth に頼む。"""
     global engine, engine_loaded_at
     if engine is None:
-        if cfg.tts_engine_type == "irodori":
-            from engine.irodori_engine import IrodoriEngine
-            engine = IrodoriEngine(
-                device=cfg.tts_device,
-                checkpoint=(cfg.irodori_checkpoint or None),
-                vd_checkpoint=(cfg.irodori_vd_checkpoint or None),
-            )
-        else:
-            engine = TTSEngine(model_size=cfg.tts_model_size, device=cfg.tts_device)
-        engine_loaded_at = time.time()  # ロード時刻 = アイドル計測の起点
+        engine = RemoteV5Engine()
+        engine_loaded_at = time.time()
     return engine
-
-
-def _engine_type_changed() -> bool:
-    """Check if loaded engine matches current config."""
-    if engine is None:
-        return False
-    cls_name = type(engine).__name__
-    if cfg.tts_engine_type == "irodori" and cls_name != "IrodoriEngine":
-        return True
-    if cfg.tts_engine_type == "qwen3" and cls_name != "TTSEngine":
-        return True
-    return False
 
 
 preload_start_time: float = 0.0
@@ -235,7 +188,7 @@ preload_done: bool = False
 
 
 def _preload_worker():
-    """Background thread: load model, apply optimizations, warmup torch.compile."""
+    """Background thread: 読み上げ daemon が立つのを待つ。"""
     global preload_status, preload_start_time, preload_done
     try:
         preload_start_time = time.time()
@@ -247,39 +200,18 @@ def _preload_worker():
             elapsed = time.time() - preload_start_time
             preload_status = f"⏳ {msg} ({elapsed:.0f}秒経過)"
 
-        t0 = time.time()
-        # Branch by engine type
-        if cfg.tts_engine_type == "irodori":
-            # Irodori: just load runtime, no warmup needed
-            eng._load_model("irodori", on_progress=on_progress)
-            load_time = time.time() - t0
-            total = time.time() - preload_start_time
-            preload_status = f"✅ 準備完了 (Irodori-TTS v3 ロード {load_time:.1f}s)"
+        # モデルは読み上げ daemon が持っている。立っているかだけ確かめる。
+        # トレイは daemon とスタジオを同時に起動し、モデルの読み込みには数十秒かかるので少し待つ
+        for _ in range(90):
+            try:
+                eng._load_model()
+                break
+            except Exception as e:
+                on_progress(f"読み上げ daemon の起動を待っています... {e}")
+                time.sleep(2)
         else:
-            # Qwen3-TTS: load + warmup torch.compile
-            eng._load_model("custom", on_progress=on_progress)
-            load_time = time.time() - t0
-
-            warmup_texts = [
-                "Warmup one two three.",
-                "Hello, this is a longer warmup test sentence for compilation.",
-                "こんにちは、ウォームアップテストです。",
-                "おはようございます、今日はとても良い天気ですね。お散歩に行きましょう。",
-            ]
-            t1 = time.time()
-            for i, txt in enumerate(warmup_texts):
-                elapsed = time.time() - preload_start_time
-                preload_status = f"⏳ ウォームアップ中 {i+1}/{len(warmup_texts)} (torch.compile コンパイル中, {elapsed:.0f}秒経過)"
-                eng.generate_custom_voice(
-                    text=txt, language="English", speaker="Ryan", instruct="", num_samples=1
-                )
-            warmup_time = time.time() - t1
-
-            total = time.time() - preload_start_time
-            preload_status = (
-                f"✅ 準備完了 (ロード {load_time:.1f}s + "
-                f"最適化ウォームアップ {warmup_time:.1f}s = 合計 {total:.0f}s)"
-            )
+            eng._load_model()
+        preload_status = "✅ 準備完了 (Irodori-TTS v5 — 読み上げ daemon で生成)"
         preload_done = True
     except Exception as e:
         preload_status = f"❌ プリロードエラー: {e}"

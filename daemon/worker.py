@@ -10,7 +10,7 @@ from pathlib import Path
 from daemon import tuning
 from .runtime import (
     BASE_DIR, VOICES_DIR, OUTPUT_DIR, CACHE_DIR, CACHE_FLAG_PATH,
-    TMP_SAY_DIR, ENGINE_KIND, write_active_voice,
+    TMP_SAY_DIR, write_active_voice,
 )
 from .tuning import _split_sentences
 from .player import StreamPlayer
@@ -47,6 +47,12 @@ class TTSWorker:
         # /health に出して、ボイスの整理が「使用中」の声を削除しないようにする。
         self._busy_lock = threading.Lock()
         self._busy = {}
+        # Voice Studio のボイスデザイン用のモデル (v5 の元モデル)。使う時だけ読み込み、しばらく使わなければ外す。
+        # 読み込み・解放は _design_lock、生成は _model_lock (順番は必ず _design_lock → _model_lock)。
+        self._design_eng = None
+        self._design_used = 0.0
+        self._design_lock = threading.Lock()
+        self._design_reaper = None
         self._load()
 
     def set_cache(self, enabled) -> bool:
@@ -126,7 +132,7 @@ class TTSWorker:
             f"{float(speed or 1.0):.4f}", f"{float(pause_cap or 0.0):.4f}",
             str(seed), str(getattr(vc, "voice_type", "")), ref_sig,
         ])
-        # v5 は別の音になるので別のキーにする。v3 は空文字で、既存のキャッシュをそのまま使える
+        # v1 (Irodori v3) で作った WAV を使い回さないよう、エンジンの印をキーに足す
         tag = getattr(getattr(self, "_eng", None), "cache_tag", "")
         if tag:
             key += "\x1f" + tag
@@ -154,20 +160,10 @@ class TTSWorker:
 
         # settings.json の使用モデル指定を反映 (空なら既定)
         cfg = AppConfig.load()
-        if ENGINE_KIND == "irodori_v5":
-            from engine.irodori_v5_engine import IrodoriV5Engine
-            self._model_repo = cfg.irodori_v5_checkpoint or IrodoriV5Engine.DEFAULT_CHECKPOINT
-            print(f"[daemon] モデルロード中 (v5)... ({self._model_repo})", flush=True)
-            self._eng = IrodoriV5Engine(device="cuda:0", checkpoint=self._model_repo)
-        else:
-            from engine.irodori_engine import IrodoriEngine
-            self._model_repo = cfg.irodori_checkpoint or IrodoriEngine.DEFAULT_CHECKPOINT
-            print(f"[daemon] モデルロード中... ({self._model_repo})", flush=True)
-            self._eng = IrodoriEngine(
-                device="cuda:0",
-                checkpoint=(cfg.irodori_checkpoint or None),
-                vd_checkpoint=(cfg.irodori_vd_checkpoint or None),
-            )
+        from engine.irodori_v5_engine import IrodoriV5Engine
+        self._model_repo = cfg.irodori_v5_checkpoint or IrodoriV5Engine.DEFAULT_CHECKPOINT
+        print(f"[daemon] モデルロード中... ({self._model_repo})", flush=True)
+        self._eng = IrodoriV5Engine(device="cuda:0", checkpoint=self._model_repo)
         # _load_runtime を呼んでGPUに乗せる (最初の1回のみ)
         self._eng._load_runtime()
 
@@ -176,65 +172,13 @@ class TTSWorker:
         print(f"[daemon] 準備完了 — ボイス: {self._vc.name}, seed={self._vc.seed}", flush=True)
 
     def switch_model(self, repo_id: str) -> bool:
-        """読み上げモデル(checkpoint)を動的に切り替える。GPU再ロードを伴う(数十秒)。
-        成功で True。settings.json にも保存する。"""
+        """読み上げモデル (checkpoint) を切り替える。GPU 再ロードを伴う (数十秒)。成功で True。settings.json にも保存する。
+        v5 以外の repo は断る (v1 の設定や外部から v3 の repo が届くことがあり、読ませると落ちて読み上げが止まる)。"""
+        from engine.irodori_v5_engine import IrodoriV5Engine
         if not repo_id:
             return False
-        if ENGINE_KIND == "irodori_v5":
-            return self._switch_model_v5(repo_id)
-        is_vd = "VoiceDesign" in repo_id
-        # 既に同じモデルなら何もしない
-        if repo_id == self._model_repo:
-            return True
-        # 進行中の読み上げを止めてから切替 (待ち時間短縮)
-        self.cancel()
-        with self._model_lock:
-            try:
-                # VoiceDesign も通常ランタイムとして読み上げ本体に使える
-                # (検証済: caption 無しでも合成可)。読み上げ本体として恒久ロードし、
-                # vd_checkpoint も合わせて caption 付き読み上げと整合させる。
-                self._eng.unload()
-                self._eng.checkpoint = repo_id
-                self._eng._runtime = None
-                self._eng._load_runtime()
-                self._model_repo = repo_id
-                if is_vd:
-                    # caption 付き読み上げ時の vd ランタイムも同じモデルに揃える
-                    self._eng.vd_checkpoint = repo_id
-                    self._eng._vd_runtime = None
-            except Exception as e:
-                print(f"[daemon] モデル切替失敗 ({repo_id}): {e}", flush=True)
-                # 失敗時は既定モデルで復旧を試みる (無モデル状態を避ける)
-                try:
-                    from engine.irodori_engine import IrodoriEngine
-                    self._eng.checkpoint = IrodoriEngine.DEFAULT_CHECKPOINT
-                    self._eng._runtime = None
-                    self._eng._load_runtime()
-                    self._model_repo = IrodoriEngine.DEFAULT_CHECKPOINT
-                except Exception:
-                    pass
-                return False
-        # settings.json に保存 (load してから1フィールドだけ更新し他フィールドを温存)
-        # 読み上げ本体は irodori_checkpoint に保存し、再起動後も選択を保持する。
-        # VoiceDesign を本体にした場合は vd_checkpoint も揃えておく。
-        try:
-            from config import AppConfig
-            cfg = AppConfig.load()
-            cfg.irodori_checkpoint = repo_id
-            if is_vd:
-                cfg.irodori_vd_checkpoint = repo_id
-            cfg.save()
-        except Exception:
-            pass
-        print(f"[daemon] モデル切替 → {repo_id}", flush=True)
-        return True
-
-    def _switch_model_v5(self, repo_id: str) -> bool:
-        """v5 daemon のモデル切替。Voice Studio のモデル管理 UI は v3 の repo を送ってくるので、
-        v5 の repo 以外は断る (読ませると落ちて、読み上げが止まる)。"""
-        from engine.irodori_v5_engine import IrodoriV5Engine
         if "-v5" not in repo_id:
-            print(f"[daemon] v5 daemon では使えないモデルなので切り替えません: {repo_id}", flush=True)
+            print(f"[daemon] v5 では使えないモデルなので切り替えません: {repo_id}", flush=True)
             return False
         if repo_id == self._model_repo:
             return True
@@ -267,26 +211,14 @@ class TTSWorker:
         return True
 
     def _load_voice_card(self, voice_name: str):
-        """ボイスカードと clone_prompt を読み込む。エンジンは再利用 (切替で再呼出可)。"""
-        import pickle
+        """ボイスカードを読み込む。エンジンは再利用 (切替で再呼出可)。
+        v1 のカードの clone_prompt キャッシュ (v3 の .pt / Qwen3 の .pkl) は読まない。v5 は使わず、
+        .pkl は Qwen3 のクラスが無いと unpickle で落ちてボイスごと読めなくなるため。"""
         from voice.voice_manager import VoiceManager
 
         vm = VoiceManager(VOICES_DIR)
-        vc = vm.load_voice(voice_name)
-        clone_prompt = None
-        if vc.clone_prompt_path and os.path.exists(vc.clone_prompt_path):
-            if vc.clone_prompt_path.endswith(".pt"):
-                # Irodori の latentキャッシュ: パス文字列のまま engine に渡す
-                # (engine 側で ref_latent として torch.load される)
-                clone_prompt = vc.clone_prompt_path
-                print(f"[daemon] latentキャッシュ使用 ({voice_name})", flush=True)
-            else:
-                # Qwen3 等の pickle キャッシュ
-                with open(vc.clone_prompt_path, "rb") as f:
-                    clone_prompt = pickle.load(f)
-                print(f"[daemon] clone_prompt キャッシュ使用 ({voice_name})", flush=True)
-        self._vc = vc
-        self._clone_prompt = clone_prompt
+        self._vc = vm.load_voice(voice_name)
+        self._clone_prompt = None
         self.voice_name = voice_name
 
     def switch_voice(self, voice_name: str) -> bool:
@@ -333,9 +265,6 @@ class TTSWorker:
         渡す引数さえスレッドローカルなら並行安全。エンジン呼び出しは _model_lock で排他。"""
         from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
         clone_temp = vc.clone_temperature if vc.clone_temperature > 0 else -1.0
-        extra = {}
-        if getattr(self._eng, "accepts_sample_audio", False):
-            extra["sample_audio"] = getattr(vc, "sample_audio_path", "") or ""
         # モデル切替(GPU再ロード)中は完了まで待つ。切替と生成の排他。
         with self._model_lock:
             wav, sr = self._eng.generate_for_script_row(
@@ -351,7 +280,7 @@ class TTSWorker:
                 voice_clone_prompt=clone_prompt,
                 clone_temperature=clone_temp,
                 clone_caption=caption,
-                **extra,
+                sample_audio=getattr(vc, "sample_audio_path", "") or "",
             )
         wav = trim_silence(wav, sr)
         if pause_cap and pause_cap > 0:
@@ -419,20 +348,62 @@ class TTSWorker:
 
     def _load_vc_only(self, voice_name: str):
         """指定ボイスの (vc, clone_prompt) を self を汚さず読み込んで返す。
-        /say_wav の voice 引数用 (アクティブ声を切り替えない)。同checkpoint前提。"""
-        import pickle
+        /say_wav の voice 引数用 (アクティブ声を切り替えない)。clone_prompt は常に None (_load_voice_card 参照)。"""
         from voice.voice_manager import VoiceManager
 
         vm = VoiceManager(VOICES_DIR)
-        vc = vm.load_voice(voice_name)
-        clone_prompt = None
-        if vc.clone_prompt_path and os.path.exists(vc.clone_prompt_path):
-            if vc.clone_prompt_path.endswith(".pt"):
-                clone_prompt = vc.clone_prompt_path  # Irodori latent: パス文字列のまま
-            else:
-                with open(vc.clone_prompt_path, "rb") as f:
-                    clone_prompt = pickle.load(f)
-        return vc, clone_prompt
+        return vm.load_voice(voice_name), None
+
+    # ── Voice Studio の生成 (POST /synth) ──
+
+    def synthesize_raw(self, text: str, *, voice_type: str = "clone", ref_audio: str = "",
+                       voice_description: str = "", sample_audio: str = "", seed: int = -1,
+                       style_caption: str = "", design: bool = False):
+        """Voice Studio から頼まれた 1 本を合成し、後処理なしの (wav, sr) を返す。
+        無音詰め・話速はスタジオ側でかける (スタジオが自分のエンジンで作る時と同じ流れにするため)。
+        design=True は声の説明文 (voice_description) だけから声を作る。"""
+        style = (style_caption or "").strip()
+        if design:
+            with self._design_lock:
+                eng = self._get_design_engine()
+                with self._model_lock:
+                    return eng._synthesize(text, voice_caption=voice_description, seed=seed,
+                                           style_caption=style or None)
+        with self._model_lock:
+            return self._eng.generate_for_script_row(
+                voice_type=voice_type, text=text, ref_audio=ref_audio, voice_description=voice_description,
+                seed=seed, clone_caption=style, sample_audio=sample_audio or "")
+
+    def _get_design_engine(self):
+        """ボイスデザインに使うエンジン。_design_lock を持って呼ぶ。
+        v5 の MF 版は声の説明文を学習していないので、元モデルを別に読み込む。"""
+        if self._eng.supports_voice_caption():
+            return self._eng
+        if self._design_eng is None:
+            from engine.irodori_v5_engine import IrodoriV5Engine
+            print(f"[daemon] ボイスデザイン用モデルを読み込み中 ({IrodoriV5Engine.ORIGINAL_CHECKPOINT})", flush=True)
+            eng = IrodoriV5Engine(device="cuda:0", checkpoint=IrodoriV5Engine.ORIGINAL_CHECKPOINT)
+            eng._load_runtime()
+            self._design_eng = eng
+        self._design_used = time.time()
+        if self._design_reaper is None:
+            self._design_reaper = threading.Thread(target=self._reap_design_engine, daemon=True)
+            self._design_reaper.start()
+        return self._design_eng
+
+    def _reap_design_engine(self):
+        """ボイスデザイン用モデルを、Voice Studio と同じ待ち時間 (ui_idle_unload_sec) 使わなければ外す。"""
+        from config import AppConfig
+        idle = max(30, int(AppConfig.load().ui_idle_unload_sec or 180))
+        while True:
+            time.sleep(15)
+            with self._design_lock:
+                if self._design_eng is None or time.time() - self._design_used < idle:
+                    continue
+                with self._model_lock:
+                    self._design_eng.unload()
+                    self._design_eng = None
+                print("[daemon] ボイスデザイン用モデルを外しました (VRAM 解放)", flush=True)
 
     def synthesize_wav(self, text: str, voice=None, speed=None, caption=None, cache=None):
         """_synthesize_wav の実体を、使用中の声の印 (busy_voices) つきで呼ぶ。"""
@@ -665,15 +636,6 @@ class TTSWorker:
             self._player = None
 
         t.join()
-
-        # 感情caption で一時ロードされた VoiceDesign 第二モデル(~2GB)を解放する。
-        # これをしないと caption を一度使っただけで VD が居座り続け、アイドルでも
-        # 本体(int4 ~1.3GB)+VD で ~3.5GB のままになる。emoji 駆動の感情運用では
-        # VD を常駐させる必要がないので、読み上げ後に落として VRAM を返す。
-        try:
-            self._eng.release_vd()
-        except Exception:
-            pass
 
         # 読み上げ完了 → アイドル。合成で積もった作業バッファ(CUDAアロケータの
         # reserved 高水位 / Triton ワークスペース)を返す。合成中ではなくアイドル時に

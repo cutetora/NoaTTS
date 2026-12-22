@@ -6,11 +6,10 @@ from daemon import runtime, tuning
 from .runtime import (
     PIPE_NAME, SAY_FILE, FLAG_PATH, VOICES_DIR, HTTP_HOST, HTTP_PORT,
     DAEMON_PID_PATH, CACHE_DIR, _stop_event, dispatch_speak, dispatch_dialogue, stop_speaking,
-    ENGINE_KIND,
 )
 
-# /health・GET /model で返すエンジン名。読み上げ設定の画面がこれでモデル一覧を切り替える
-ENGINE_LABEL = "v5" if ENGINE_KIND == "irodori_v5" else "v3"
+# /health・GET /model で返すエンジン名。Voice Studio が、v1 (Irodori v3) の daemon が残っていないか見分けるのに使う
+ENGINE_LABEL = "v5"
 from . import api_options as ao
 from .textproc import clean_text
 from .tuning import _set_gap, _set_nosplit, _set_firstcut, _set_tailpad
@@ -187,6 +186,60 @@ def http_server(worker):
 
         def do_OPTIONS(self):
             self._send(204, b"")
+
+        def _synth(self, raw: bytes):
+            """POST /synth — Voice Studio の生成を引き受ける (v5 はスタジオと同じ環境に載らないため)。
+            JSON: text, voice_type (clone/design/custom), ref_audio, voice_description, sample_audio,
+            seed (0 以上), style_caption, design (true で声の説明文だけから作る)。
+            返り値: 32bit float の WAV (ネイティブのサンプルレート)。"""
+            import io
+            import soundfile as sf
+            # 参照音声のパスを読むので、ブラウザ (Origin ヘッダを付ける) からは受けない
+            if self.headers.get("Origin"):
+                self._json(403, {"ok": False, "error": "not allowed from a browser"})
+                return
+            try:
+                obj = json.loads(raw.decode("utf-8")) if raw else {}
+                assert isinstance(obj, dict)
+            except Exception:
+                self._json(400, {"ok": False, "error": "invalid json"})
+                return
+            text = str(obj.get("text") or "").strip()
+            voice_type = str(obj.get("voice_type") or "clone")
+            design = bool(obj.get("design"))
+            try:
+                seed = int(obj.get("seed", -1))
+            except (TypeError, ValueError):
+                seed = -1
+            paths = {k: str(obj.get(k) or "") for k in ("ref_audio", "sample_audio")}
+            err = None
+            if not text:
+                err = "empty text"
+            elif voice_type not in ("clone", "design", "custom"):
+                err = f"unknown voice_type: {voice_type}"
+            elif design and not str(obj.get("voice_description") or "").strip():
+                err = "design needs voice_description"
+            for k, p in paths.items():
+                if p and (Path(p).suffix.lower() not in (".wav", ".mp3", ".flac", ".ogg", ".m4a")
+                          or not Path(p).is_file()):
+                    err = f"{k} is not an audio file: {p}"
+            if err:
+                self._json(400, {"ok": False, "error": err})
+                return
+            try:
+                wav, sr = worker.synthesize_raw(
+                    text, voice_type=voice_type, ref_audio=paths["ref_audio"],
+                    voice_description=str(obj.get("voice_description") or ""),
+                    sample_audio=paths["sample_audio"], seed=seed,
+                    style_caption=str(obj.get("style_caption") or ""), design=design)
+                buf = io.BytesIO()
+                sf.write(buf, wav, sr, format="WAV", subtype="FLOAT")
+            except Exception as e:
+                print(f"[daemon] /synth 失敗: {e}", flush=True)
+                self._json(500, {"ok": False, "error": f"synthesis failed: {e}"})
+                return
+            self._send(200, buf.getvalue(), ctype="audio/wav")
+            print(f"[daemon] /synth 返却 ({voice_type}{' design' if design else ''} / {len(text)}字)", flush=True)
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
@@ -502,6 +555,10 @@ def http_server(worker):
                     return
                 self._send(200, data, ctype=ctype)
                 print(f"[daemon] /v1/audio/speech 返却 ({len(cleaned)}字 / fmt={fmt})", flush=True)
+                return
+
+            if path == "/synth":
+                self._synth(raw)
                 return
 
             if path == "/say_wav":

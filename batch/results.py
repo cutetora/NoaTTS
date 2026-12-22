@@ -7,7 +7,7 @@ import gradio as gr
 import numpy as np
 import pandas as pd
 
-from engine.engine_control import cfg, vm, monitor, get_engine
+from engine.engine_control import cfg, vm, monitor, get_engine, sample_audio_kw
 from engine.text_utils import normalize_tts_text
 from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from .state import (
@@ -174,6 +174,7 @@ def regenerate_row(selected_row, df_data, mapping_state, current_result_table=No
             instruct=instruct, speaker=vc.speaker,
             ref_audio=vc.ref_audio_path, ref_text=vc.ref_text,
             voice_description=vc.voice_description, seed=vc.seed,
+            **sample_audio_kw(eng, vc),
         )
         if getattr(vc, "max_pause_sec", 0.0) > 0:
             wav = trim_interior_pauses(wav, sr, float(vc.max_pause_sec))

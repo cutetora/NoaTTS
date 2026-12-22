@@ -19,7 +19,7 @@ import soundfile as sf
 from voice.voice_manager import VoiceConfig
 from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from engine.engine_control import (
-    cfg, vm, monitor, get_engine, mark_generating, _wait_for_preload,
+    cfg, vm, monitor, get_engine, mark_generating, _wait_for_preload, sample_audio_kw,
 )
 
 
@@ -43,13 +43,21 @@ def test_saved_voice(voice_name, test_text, test_instruct):
 
         t0 = time.time()
         if vc.voice_type == "custom":
-            # Combine attribute + user instruct
+            # v1 の Qwen3 カスタムボイスのカード。v5 に話者は無いので参照なしで読む
             full_instruct = type(eng).build_instruct(vc.attribute, "", instruct, cfg.instruct_template) if vc.attribute else instruct
             results = eng.generate_custom_voice(
                 text=test_text, language=vc.language,
                 speaker=vc.speaker, instruct=full_instruct,
             )
             wav, sr = results[0]
+        elif vc.voice_type == "design" and sample_audio_kw(eng, vc).get("sample_audio"):
+            # v5 の読み上げはデザイン声を sample.wav で読む。試聴も同じ読み方にする
+            # (説明文から作り直すと、読み上げとは別の声になる)
+            wav, sr = eng.generate_for_script_row(
+                voice_type="design", text=test_text, language=vc.language,
+                voice_description=vc.voice_description, seed=vc.seed,
+                clone_caption=instruct, **sample_audio_kw(eng, vc),
+            )
         elif vc.voice_type == "design":
             full_instruct = vc.voice_description
             if vc.attribute:
@@ -63,9 +71,8 @@ def test_saved_voice(voice_name, test_text, test_instruct):
             (wav, sr), _ = results[0]
         elif vc.voice_type == "clone":
             # Irodori は ref_text を使わないので、参照音声さえあれば再生成できる。
-            _need_reftext = (cfg.tts_engine_type != "irodori")
-            if not vc.ref_audio_path or (_need_reftext and not vc.ref_text):
-                monitor.finish("クローンボイスはref_audioとref_textが必要です")
+            if not vc.ref_audio_path:
+                monitor.finish("クローンボイスは参照音声が必要です")
                 return None, "クローンボイスの参照データが不足しています"
             results = eng.generate_voice_clone(
                 text=test_text, language=vc.language,
@@ -92,48 +99,13 @@ def test_saved_voice(voice_name, test_text, test_instruct):
 # Tab 1: Voice Creation
 # ════════════════════════════════════════════
 
-def gen_custom_voice(speaker, language, instruct, test_text, num_samples, progress=gr.Progress()):
-    try:
-        eng = get_engine()
-        monitor.start(f"カスタムボイス生成 ({speaker})")
-        if "custom" not in eng.loaded_models:
-            monitor.update(0, "CustomVoice モデル読み込み中...")
-            _wait_for_preload()
-        n = int(num_samples)
-        results = []
-        t_total = time.time()
-        for i in range(n):
-            monitor.update(i / n, f"サンプル {i+1}/{n} 生成中...")
-            progress(i / n, desc=f"音声生成中 {i+1}/{n}...")
-            t0 = time.time()
-            res = eng.generate_custom_voice(
-                text=test_text, language=language,
-                speaker=speaker, instruct=instruct,
-                num_samples=1,
-            )
-            gen_time = time.time() - t0
-            results.append((res[0], gen_time))
-            audio_sec = len(res[0][0]) / res[0][1]
-            monitor.log_step(f"サンプル{i+1} 完了 ({gen_time:.1f}s → {audio_sec:.1f}s音声)")
-        elapsed = time.time() - t_total
-        outputs = [(sr, wav) for (wav, sr), _ in results]
-        times = " / ".join([f"{t:.1f}s" for _, t in results])
-        audio_lens = " / ".join([f"{len(wav)/sr:.1f}s" for (wav, sr), _ in results])
-        msg = f"{n}サンプル生成完了 (合計 {elapsed:.1f}s)\n生成時間: {times}\n音声長: {audio_lens}"
-        monitor.finish(msg.split("\n")[0])
-        return outputs, msg
-    except Exception as e:
-        monitor.finish(f"エラー: {e}")
-        return [], f"エラー: {e}"
-
-
 def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.Progress()):
     """Returns (audios_list, seeds_list, status_msg)."""
     try:
         eng = get_engine()
         monitor.start("ボイスデザイン生成")
         if "design" not in eng.loaded_models:
-            monitor.update(0, "VoiceDesign モデル読み込み中...")
+            monitor.update(0, "ボイスデザイン用のモデル (v5 元モデル) を準備中... 初回はダウンロードで数分かかります")
         n = int(num_samples)
         audio_results = []  # (sr, wav)
         seed_results = []   # seed per sample
@@ -173,10 +145,6 @@ def gen_voice_clone(ref_audio_path, ref_text, language, test_text, progress=gr.P
     try:
         if not ref_audio_path:
             return [], "参照音声をアップロードしてください"
-        # Irodori は参照音声のみでクローンでき ref_text を内部で使わない。
-        # そのため Irodori 選択時は書き起こしを必須にしない (UIでも非表示)。
-        if cfg.tts_engine_type != "irodori" and (not ref_text or not ref_text.strip()):
-            return [], "参照音声の書き起こしテキストを入力してください（必須）"
         eng = get_engine()
         monitor.start("ボイスクローン生成")
         if "clone" not in eng.loaded_models:
@@ -339,8 +307,9 @@ def save_voice_action(name, voice_type, language, speaker, voice_desc,
 
 
 def extract_prompt_cache(name):
-    """クローンカードの参照音声から clone_prompt を抽出して voices/<名>/clone_prompt.pkl に
-    キャッシュし、カードに記録する。戻り値はステータス文字列 (失敗時は「エラー: …」)。"""
+    """クローンカードの参照音声から clone_prompt を抽出してキャッシュし、カードに記録する (v1 のエンジン向け)。
+    v5 は参照音声をそのまま使い、RemoteV5Engine.extract_clone_prompt は何も作らない。UI の抽出ボタンは隠している。
+    戻り値はステータス文字列 (失敗時は「エラー: …」)。"""
     if not name:
         return "ボイスを選択してください"
     try:
@@ -431,7 +400,7 @@ def _find_existing_voice_dir(base, name):
 
 def save_design_as_clone(name, sample_audio, seed, ref_text, language,
                          voice_desc="", attribute="", overwrite=False,
-                         extract_prompt=True):
+                         extract_prompt=False):
     """ボイスデザインで選んだサンプルを、クローンカードとして保存する。
 
     サンプル音声 = 参照音声(ref_audio.wav)、生成時のテスト文 = ref_text、デザインの seed =
@@ -503,7 +472,7 @@ def save_design_as_clone(name, sample_audio, seed, ref_text, language,
         # daemon はボイスの読み込みを起動時と切替時にしか行わない
         msg += "\n(上書きしました。読み上げ中のボイスなら、別のボイスへ切り替えてから選び直すと反映されます)"
     if extract_prompt:
-        # 失敗してもカード自体は保存済み。キャッシュ無しは調整タブから後で抽出できる
+        # v5 は prompt キャッシュを使わないので既定では作らない (v1 のエンジン向けに残している)
         status = extract_prompt_cache(name)
         msg += f"\nprompt: {status}"
     return msg + warn, True

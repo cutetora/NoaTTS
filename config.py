@@ -10,26 +10,13 @@ CONFIG_PATH = CONF_DIR / "settings.json"
 
 @dataclass
 class AppConfig:
-    # TTS
-    tts_engine_type: str = "qwen3"  # "qwen3" or "irodori"
-    tts_model_size: str = "1.7B"
+    # TTS (Irodori-TTS v5)
     tts_device: str = "cuda:0"
     default_language: str = "Japanese"
 
-    # 使用モデル指定 (空文字 = 各エンジンの既定モデルを使う)
-    # モデル管理UI でユーザーが選んだ HF repo_id をここに永続化する。
-    irodori_checkpoint: str = ""        # 例 "Aratako/Irodori-TTS-500M-v3"
-    irodori_vd_checkpoint: str = ""     # VoiceDesign 用
-    # v5 daemon の使用モデル (空なら IrodoriV5Engine.DEFAULT_CHECKPOINT)。v3 の repo を
-    # v5 で読むと落ちるので、irodori_checkpoint とは分けて持つ。
+    # 読み上げの使用モデル (空なら IrodoriV5Engine.DEFAULT_CHECKPOINT)。読み上げ設定の画面で選んだ HF repo_id
     irodori_v5_checkpoint: str = ""
-    # トレイが起動する読み上げ daemon。"v3" (本体の環境) / "v5" (.venv-v5 の環境)。
-    daemon_engine: str = "v3"
-    # 軽量モード: ON で int4 軽量モデル(約1.5GB)を優先し、UIエンジンをアイドル時に
-    # 自動解放する。OFF で通常 bf16 モデル(約1.8GB)・常駐。
-    lightweight_mode: bool = False
-    # 軽量モード時のUIアイドル自動アンロード秒数 (0で無効)。最後の生成からこの秒数
-    # 無操作でUIエンジンを退避し、次の生成で自動再ロードする。
+    # ボイスデザイン用モデル (v5 の元モデル) を、最後に使ってからこの秒数で外す
     ui_idle_unload_sec: int = 180
 
     # LLM

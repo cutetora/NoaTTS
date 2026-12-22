@@ -17,7 +17,7 @@
 ; ============================================================
 
 #define MyAppName "NoaTTS"
-#define MyAppVersion "1.4.2"
+#define MyAppVersion "2.0.0"
 #define MyAppPublisher "cutetora"
 #define MyAppURL "https://github.com/cutetora/NoaTTS"
 ; Prefer the icon'd exe launcher; the bat is also installed as a fallback.
@@ -81,12 +81,22 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 ; Offer to launch right after install (first launch downloads torch+models).
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
+[InstallDelete]
+; v2.0.0 で同梱 Python を 3.11 から 3.12 に上げた。古い python\ に上書きすると 3.11 用の torch などが
+; 3.12 に混ざって起動できないので、3.11 の python\ は丸ごと消す (初回起動で依存を入れ直す)。
+Type: filesandordirs; Name: "{app}\python"; Check: IsOldPython
+
 [UninstallDelete]
 ; Remove runtime-generated files so uninstall leaves nothing behind.
 Type: filesandordirs; Name: "{app}\output"
 Type: filesandordirs; Name: "{app}\__pycache__"
 
 [Code]
+function IsOldPython: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\python\python311.dll'));
+end;
+
 // 更新前のアプリ停止 (installer\stop_app.ps1) と、依存ライブラリの更新。
 var
   OldReqHash: String;
