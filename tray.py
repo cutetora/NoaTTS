@@ -119,6 +119,8 @@ state = {
     "love_mode": False,   # 媚モード手動トグル
     "idle_mode": False,   # モデル退避中
     "gradio_proc": None,  # subprocess
+    "daemon_proc": None,  # トレイが起動した読み上げ daemon (起動中の二重起動を防ぐ)
+    "icon": None,         # pystray.Icon (通知用)
     "running": True,
 }
 
@@ -457,19 +459,81 @@ def build_menu():
     )
 
 
+DAEMON_LOG = ROOT / "logs" / "daemon.log"
+
+
 def _start_daemon_if_needed():
     """読み上げ daemon (noa) が未起動なら起動する。
-    noa_tts_daemon.py は引数なしだと既定ボイス noa で立つ。"""
+    noa_tts_daemon.py は引数なしだと既定ボイス noa で立つ。
+    出力は logs/daemon.log に残し、待ち受け前に落ちたらトレイの通知で知らせる。"""
     if port_open(TTS_API_PORT):
         return  # 既に起動済み
+    prev = state.get("daemon_proc")
+    if prev is not None and prev.poll() is None:
+        return  # モデルを読み込み中 (まだポートが開いていない)。二重に起動しない
     creationflags = 0
     if os.name == "nt":
         creationflags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
     try:
-        subprocess.Popen(
-            [PYTHON_EXE, str(DAEMON_SCRIPT)], cwd=str(ROOT),
-            creationflags=creationflags,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        DAEMON_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(DAEMON_LOG, "w", encoding="utf-8") as log:
+            proc = subprocess.Popen(
+                [PYTHON_EXE, str(DAEMON_SCRIPT)], cwd=str(ROOT),
+                creationflags=creationflags,
+                stdout=log, stderr=subprocess.STDOUT,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"})
+    except Exception as e:
+        threading.Thread(target=_notify_daemon_failed, args=(f"起動できませんでした: {e}",),
+                         daemon=True).start()
+        return
+    state["daemon_proc"] = proc
+    threading.Thread(target=_watch_daemon_start, args=(proc,), daemon=True).start()
+
+
+def _watch_daemon_start(proc):
+    """daemon が待ち受けを始める前に終了したら通知する。
+    初回はモデルのダウンロードで数分かかるので、落ちたかどうかはプロセスの終了で見る。"""
+    deadline = time.time() + 30 * 60
+    while time.time() < deadline:
+        if not state["running"] or port_open(TTS_API_PORT):
+            return
+        if proc.poll() is not None:
+            break
+        time.sleep(1)
+    else:
+        return
+    if not state["running"]:
+        return  # アプリを閉じる途中で止めた
+    if sys.version_info < (3, 12):
+        # NoaTTS.exe (古いビルド) や pyw -3.11 で起動すると v5 の依存が無く、daemon が即終了する
+        reason = (f"Python {sys.version_info.major}.{sys.version_info.minor} で起動しています。"
+                  "run_tray.bat から起動し直してください。")
+    else:
+        reason = _last_log_line() or f"終了コード {proc.returncode}"
+    _notify_daemon_failed(reason)
+
+
+def _last_log_line() -> str:
+    try:
+        lines = [l.strip() for l in DAEMON_LOG.read_text(encoding="utf-8", errors="replace").splitlines()]
+    except Exception:
+        return ""
+    lines = [l for l in lines if l]
+    return lines[-1][:120] if lines else ""
+
+
+def _notify_daemon_failed(reason: str):
+    """トレイの通知 (Windows のトースト) で daemon の起動失敗を知らせる。"""
+    t0 = time.time()
+    icon = state.get("icon")
+    # 起動直後に落ちると、まだトレイアイコンが出ていない。出るまで待つ
+    while (icon is None or not getattr(icon, "visible", False)) and time.time() - t0 < 15:
+        time.sleep(0.5)
+        icon = state.get("icon")
+    if icon is None:
+        return
+    try:
+        icon.notify(f"{reason}\nログ: logs\\daemon.log", "読み上げを起動できませんでした")
     except Exception:
         pass
 
@@ -554,6 +618,7 @@ def main():
         title="NoaTTS — 起動中…",
         menu=build_menu(),
     )
+    state["icon"] = icon
 
     # アニメスレッド
     threading.Thread(target=animate, args=(icon,), daemon=True).start()

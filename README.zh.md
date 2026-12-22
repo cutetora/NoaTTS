@@ -249,7 +249,7 @@ flowchart LR
 
 > ⚠️ `setup.bat` 会**自动检查 NVIDIA GPU，并自动检测 GPU 的 CUDA 版本**，安装匹配的 PyTorch（在 cu128 / cu126 中自动选择）。若有 winget，也会自动安装 git / Python。在没有 winget 的环境中，请先手动安装 git / Python 后再执行。
 
-完成后用 `run_tray.bat`（或 `NoaTTS.exe`）启动。若存在 `venv`，各 bat / exe 会自动使用它。模型在 setup 时已获取，启动后即可使用。
+完成后用 `run_tray.bat`（或 `NoaTTS.exe`）启动。若存在 `venv`（或 `.venv`），各 bat / exe 会自动使用它。模型在 setup 时已获取，启动后即可使用。
 
 ### 手动安装设置
 
