@@ -1,198 +1,16 @@
 """NoaTTS マスコット「ノア」表示モジュール。
 
 app.py から分離。画面右上に固定表示するマスコット(表情差分+口パク+吹き出し)の
-HTML/CSS/JS と会話台本、アプリ全体のコンテナCSS。ロジックは持たず、表示用の文字列を
-組み立てて返すだけ。app.py が _mascot_head_html()/_mascot_js()/_APP_CSS を使う。
+HTML/CSS/JS と、アプリ全体のコンテナCSS。ロジックは持たず、表示用の文字列を
+組み立てて返すだけ。セリフと Q&A は noa_lines.py、ヘルプの検索は noa_search.js。app.py が _mascot_head_html()/_mascot_js()/_APP_CSS を使う。
 """
 from pathlib import Path
 
-
-# マスコット「ノア」の会話台本。明るく楽しい「〜ですよー」口調。
-# 各セリフ = {"t": テキスト, "f": 表情名(assets/noa/face_*.png の *)}。
-# 表情: normal/nikkori/majime/komari/okori/naki/odoroki/tere/doya/jito
-_NOA_SCRIPTS = {
-    # 各ステップ: t=セリフ, f=表情, target=注目させる要素のelem_id(任意),
-    #            click=スクロール時にクリックする要素(タブを開く用・任意)
-    "intro": [
-        {"t": "やっほー！ わたしノア、NoaTTSの読み上げサポート担当ですよー。このアプリで何ができるか、ぜんぶざっくり紹介しちゃいますねっ", "f": "nikkori"},
-        {"t": "NoaTTSは、テキストを入れると好きな声で読み上げてくれる、ローカルで動く日本語の音声合成アプリですよー。声は何個でも作って保存できちゃいます", "f": "normal"},
-        {"t": "画面は大きく3つのタブに分かれてますっ。「ボイス作成」「セリフ一括生成」「設定」ですよー。順番に説明しますねっ", "f": "doya"},
-        {"t": "まず「ボイス作成」タブ。声の作り方は2種類ありますよー。声の特徴を文章で書いて作る「ボイスデザイン」と、お手本の音声をマネする「ボイスクローン」ですっ", "f": "normal", "target": "tut-tab-create"},
-        {"t": "作った声は下の「保存済みボイス調整」で、シードや話速を微調整したり試聴したりできますよー。ここが声の管理場所ですっ", "f": "normal"},
-        {"t": "新機能ですよー！ 文章に感情の絵文字を入れると、その感情で読むように指示できるんですっ。泣きマークなら泣きそうに、ささやきマークならささやき声で、って感じですよー", "f": "doya"},
-        {"t": "つぎは「セリフ一括生成」タブ。これは台本のエクセルを読み込んで、キャラごとに声を割り当てて、まとめて音声化できる機能ですっ。動画やゲームのセリフ作りにぴったりですよー", "f": "majime"},
-        {"t": "「設定」タブでは、読み上げに使うモデルのダウンロードや切り替えができますよー。読み上げAIは、日本語が得意な Irodori-TTS v5 ですっ", "f": "normal"},
-        {"t": "あと、作った声で気軽に読み上げたいときは、画面右下トレイの「読み上げ設定」ウィンドウが便利ですよー。テスト読み上げや、他のアプリからの読み上げもできちゃいます", "f": "normal"},
-        {"t": "もっと詳しく知りたいときは、わたしの吹き出しの上にある「使い方」ボタンを押してみてくださいっ。いろんな案内メニューが開きますよー", "f": "doya"},
-        {"t": "「使い方」を押すと、この『かんたん紹介』のほかに、『ボイスクローン』の作り方、『セリフ一括生成』の使い方、『読み上げ設定』の使い方が選べますよー。知りたいものを選んでくださいねっ", "f": "nikkori"},
-        {"t": "それと、わたしの隣には「ヘルプ」と「応援」ボタンもありますっ。困ったらヘルプ、頑張りたいときは応援を呼んでくださいねー。それじゃ、いい声づくり、はじめましょっ！", "f": "tere"},
-    ],
-    "voiceclone": [
-        {"t": "ボイスクローンの作り方を、いっこずつ丁寧に案内しちゃいますねっ", "f": "nikkori"},
-        {"t": "ステップ1ですよー。まずは画面の上のほうにある「ボイス作成」タブをクリックしてくださいねっ。この光ってるタブですよー", "f": "normal", "click": "ボイス作成"},
-        {"t": "ステップ2。「ボイス作成」の中に「B. ボイスクローン」っていうタブがあるので、それを開いてくださいねー。この光ってるところですっ", "f": "normal", "click": "B. ボイスクローン"},
-        {"t": "ステップ3ですよー。この「参照音声」のところに、マネしたい声の音声ファイルを入れてくださいっ。3秒から10秒くらいがちょうどいいですよー", "f": "majime", "target": "tut-ref-audio", "click": "B. ボイスクローン"},
-        {"t": "ステップ4ですよー。準備ができたら、この「クローン生成」ボタンをポチッと押してくださいっ。わくわくの瞬間ですねー", "f": "doya", "target": "tut-gen-btn", "click": "B. ボイスクローン"},
-        {"t": "ステップ5。生成できたら、ここで声を試聴できますよー。どうですか、いい感じにマネできてます？ ふふっ", "f": "nikkori", "target": "tut-result", "click": "B. ボイスクローン"},
-        {"t": "ステップ6。気に入ったら、ここに好きな名前をつけてくださいねー。「ナレーター」とか「ノア」とか、なんでもいいですよーっ", "f": "normal", "target": "tut-save-name", "click": "B. ボイスクローン"},
-        {"t": "ステップ7、最後ですよー！ この「保存」ボタンを押せば、君だけの声が保存完了ですっ。お疲れさまでしたー！", "f": "doya", "target": "tut-save-btn", "click": "B. ボイスクローン"},
-        {"t": "保存したあとは、下の「保存済みボイス調整」で声を選んで、seedや話速を微調整したり試聴したりできますよー。ここが声の管理場所ですっ", "f": "normal"},
-        {"t": "試聴のテスト文に感情の絵文字を入れてみてくださいっ。泣きマークや怒りマークのボタンがあって、押すと文に入りますよー。声はそのままで、話し方だけ変わるんですっ", "f": "doya"},
-        {"t": "これで君も声づくりマスターですねっ。あとは保存した声を選んで、好きな文を読み上げさせるだけですよー。応援してますからねー、ふふっ", "f": "tere"},
-    ],
-    "cheer": [
-        {"t": "いいですねー、その調子その調子っ！ 君のセンス、わたし好きですよー", "f": "nikkori"},
-        {"t": "うんうん、こだわって作った声って、やっぱり愛着わきますよねー。最高ですっ", "f": "doya"},
-        {"t": "ちょっと休憩も大事ですよー。でも、もうちょっとだけ頑張れちゃう気がしません？ ふふっ", "f": "tere"},
-        {"t": "君ならぜったいいいの作れますって。わたしが保証しますよー！", "f": "doya"},
-    ],
-    # 読み上げ設定(トレイの別ウィンドウ)の案内。img で説明画像を出す。
-    "settings": [
-        {"t": "読み上げ設定の使い方を案内しますねっ。これは画面右下の、システムトレイから開く別ウィンドウですよー", "f": "majime"},
-        {"t": "まず画面のずーっと右下、この指の先っぽ…時計の近くにあるトレイアイコンを右クリックして、「読み上げ設定」を選んでくださいねー。すると、こんなウィンドウが出ますよー", "f": "normal", "img": "settings_hint.png", "pointTray": True},
-        {"t": "ちなみにトレイのアイコンは、わたしの顔なんですよーっ。こんなふうに色がついて動いてたら、読み上げが稼働中ですっ！ いつでも喋れる状態ですよー", "f": "doya", "img": "tray_active.png"},
-        {"t": "逆に、こんなふうに白黒でzZと寝ちゃってたら、読み上げが停止中ですっ。そのときは設定ウィンドウの「起動」を押して、わたしを起こしてあげてくださいねー", "f": "naki", "img": "tray_idle.png"},
-        {"t": "一番上は稼働状態ですっ。緑のマルが出てれば読み上げの準備OKですよー。起動・停止・再起動もここでできます", "f": "normal", "img": "settings_hint.png"},
-        {"t": "その下の「VRAM 使用状況」で、読み上げがグラボのメモリをどれだけ使ってるか見られますよー。重いソフトと一緒に使うときは、トレイの「💤 モデル退避」でいったん外せますっ", "f": "normal", "img": "settings_hint.png"},
-        {"t": "「ボイスと話速」では、使う声を選んで、話すスピードを変えられますよー。スライダーを右にすると速くなりますっ", "f": "normal", "img": "settings_hint.png"},
-        {"t": "「自動読み上げ」をオンにすると、ファイルに書いたテキストを自動で読み上げてくれますよー。普段はオフでいいですっ", "f": "normal", "img": "settings_hint.png"},
-        {"t": "「テスト読み上げ」で、文を入れて読み上げるボタンを押せば、その声をすぐ試せますよー。サンプルボタンを押すと例文とランダムな感情が入りますっ", "f": "doya", "img": "settings_hint.png"},
-        {"t": "テスト文の下には感情の絵文字ボタンがありますよー。泣きや怒り、震え声なんかを文に入れると、その感情で読み上げてくれるんですっ", "f": "nikkori", "img": "settings_hint.png"},
-        {"t": "一番下の「外部から叩く」は上級者向けですっ。他のプログラムから読み上げを呼べる、便利なやつですよー", "f": "normal", "img": "settings_hint.png"},
-        {"t": "これで読み上げ設定はバッチリですねっ。いい声で、いっぱい読み上げさせちゃってくださいー、ふふっ", "f": "tere"},
-    ],
-    # セリフ一括生成タブの案内。台本Excelからまとめて音声化する流れ。
-    "batch": [
-        {"t": "セリフ一括生成の使い方を案内しますねっ。これは台本をまとめて音声にできる、動画やゲーム作りに便利な機能ですよー", "f": "nikkori"},
-        {"t": "まず上の「セリフ一括生成」タブを開いてくださいねっ。この光ってるタブですよー", "f": "normal", "click": "セリフ一括生成"},
-        {"t": "ステップ1ですよー。この「① ファイル読み込み」のところで、台本のエクセルかCSVを読み込みますっ。書き方がわからなかったら「テンプレート作成」を押すと、見本ファイルがもらえますよー", "f": "majime", "target": "tut-batch-1", "click": "セリフ一括生成"},
-        {"t": "ステップ2。読み込むと、この「② セリフテーブル」に台本が表に並びますっ。ここで直接セリフを直したり、読みが難しいところは「セリフ仮名」に読みを書いたりできますよー", "f": "normal", "target": "tut-batch-2", "click": "セリフ一括生成"},
-        {"t": "ステップ3。この「③ キャラ⇔ボイス紐付け」で、台本のキャラクターごとに、どの声で喋らせるか割り当てますっ。キャラを選んでボイスを選んで「割り当て」ですよー", "f": "majime", "target": "tut-batch-3", "click": "セリフ一括生成"},
-        {"t": "割り当ては、この「プリセット」で名前をつけて保存できますよー。次に同じ配役を使うとき、読み込むだけで済むので楽ちんですっ", "f": "doya", "target": "tut-batch-preset", "click": "セリフ一括生成"},
-        {"t": "ステップ4。準備ができたら、この「④ 一括生成」ですっ。ボタンを押すと、台本の全部のセリフを順番に音声にしてくれますよー。Whisperでセリフ通りに読めてるかチェックもできます", "f": "doya", "target": "tut-batch-4", "click": "セリフ一括生成"},
-        {"t": "ステップ5。この「⑤ 生成結果」に、できた音声が一覧で並びますっ。行をクリックすると再生、気に入らなければその行だけ「再生成」もできますよー", "f": "normal", "target": "tut-batch-5", "click": "セリフ一括生成"},
-        {"t": "ステップ6。最後にこの「⑥ エクスポート」で、できた音声をぜんぶ書き出せますっ。ファイル名は台本のとおりに付くので、そのまま動画編集に使えますよー", "f": "doya", "target": "tut-batch-6", "click": "セリフ一括生成"},
-        {"t": "ちなみにセリフのテキストに感情の絵文字を入れておくと、その感情で読み上げてくれますよー。台本で泣くシーンには泣きマーク、みたいにねっ", "f": "nikkori", "click": "セリフ一括生成"},
-        {"t": "これでセリフ一括生成はバッチリですねっ。たくさんのセリフも、いっぺんに声にできちゃいますよー。いい作品づくり、応援してますからねっ！", "f": "tere"},
-    ],
-    "help": [
-        {"t": "ヘルプですねっ。NoaTTSのよくある質問とトラブル解決を、わたしがまとめてお答えしますよー", "f": "majime"},
-        {"t": "Q.声を作るには？\nA.「ボイス作成」タブのクローンで、参照音声を入れて生成、が一番かんたんですよー", "f": "normal"},
-        {"t": "Q.作った声で読み上げるには？\nA.右下トレイの読み上げ設定でボイスを選んで、テキストを送れば読み上げますっ", "f": "normal"},
-        {"t": "Q.声が出ないんだけど？\nA.まず右下トレイの読み上げ設定で、デーモンが動いてるか確認してくださいねー", "f": "komari"},
-        {"t": "Q.クローンの声が変になる？\nA.参照音声は雑音の少ない3〜10秒がコツですよー。BGM除去ボタンも使えますっ", "f": "majime"},
-        {"t": "Q.それでも調子が悪い？\nA.モデルのアンロードと再ロードを試すと直ることが多いですよー", "f": "normal"},
-        {"t": "Q.エンジンって？\nA.Irodori-TTS v5 っていう、日本語が得意な読み上げAIを使ってますよー。設定タブでモデルのダウンロードや切り替えができますっ", "f": "normal"},
-        {"t": "Q.声に感情を込めるには？\nA.文章に感情の絵文字を入れるのが一番ですよー！ 泣き・怒り・震え声・囁きなんかがありますっ。同じ絵文字は何個入れても1個分ですよー", "f": "doya"},
-        {"t": "Q.VRAMが足りない・重いんだけど？\nA.読み上げはVRAM（グラボのメモリ）を約3.6GB使いますよー。画像生成やゲームみたいな重いソフトと一緒に使うときは、トレイの「💤 モデル退避」でいったん外せますっ。ボイスデザイン用のモデルは、しばらく使わないと自動で外れますよー", "f": "majime"},
-        {"t": "だいたいこれで解決できるはずですっ。他に困ったら、いつでも呼んでくださいねー、ふふっ", "f": "tere"},
-    ],
-}
-# 後方互換 (旧変数名)
-_TUTORIAL_LINES = [s["t"] for s in _NOA_SCRIPTS["intro"]]
-
-
-# ヘルプ検索用 Q&A データベース。
-# kw=マッチするキーワード(どれか1つでも入力に含まれればヒット)、a=ノアの回答。
-# 入力とkwを照合し、最もヒット数の多いQ&Aを返す。ユーザーが聞きそうな質問を網羅。
-_FAQ = [
-    {"kw": ["VRAM", "vram", "メモリ", "重い", "軽量", "軽く", "グラボ", "GPU", "落ちる", "OOM", "節約"],
-     "a": "読み上げはVRAM（グラボのメモリ）を約3.6GB使いますよー。重いソフトと一緒に使うときは、トレイの「💤 モデル退避」でいったん外してくださいねー。ボイスデザイン用のモデルは、しばらく使わないと自動で外れますっ"},
-    {"kw": ["声", "作る", "作り方", "クローン", "作成", "ボイス作成"],
-     "a": "声を作るなら「ボイス作成」タブですよー！ 一番かんたんなのはクローンで、お手本の音声を3〜10秒入れて「クローン生成」するだけですっ。詳しくは使い方の「ボイスクローン」を見てくださいねー"},
-    {"kw": ["クローン", "参照音声", "お手本", "マネ", "似せる"],
-     "a": "ボイスクローンは、マネしたい声の音声を「参照音声」に入れて生成しますよー。雑音の少ない3〜10秒がコツですっ。BGMがあれば「BGM除去」ボタンも使えます"},
-    {"kw": ["読み上げ", "喋らせ", "しゃべら", "再生", "音声にする"],
-     "a": "作った声で読み上げるには、画面右下トレイの「読み上げ設定」を開いて、ボイスを選んでテスト読み上げに文を入れますよー。または「セリフ一括生成」で台本ごとまとめて音声にもできますっ"},
-    {"kw": ["感情", "泣", "怒", "気持ち", "演技", "悲し", "嬉し", "絵文字"],
-     "a": "声に感情を込めるなら、文章に感情の絵文字を入れるのが一番ですよー！ 泣きマークや怒りマーク、震え声なんかのボタンがあって、文に入れるとその感情で読み上げますっ"},
-    {"kw": ["出ない", "聞こえ", "音が", "無音", "鳴らない", "再生されない"],
-     "a": "声が出ないときは、まず右下トレイの「読み上げ設定」で、稼働状態が緑のマルか確認してくださいねー。赤や白黒なら「起動」を押してくださいっ。それでもダメなら音量やデバイスも確認を"},
-    {"kw": ["停止", "止ま", "動いてない", "起動", "立ち上が", "サーバー"],
-     "a": "読み上げが動いてるかは、トレイのアイコンで分かりますよー。色がついて動いてたら稼働中、白黒でzZと寝てたら停止中ですっ。停止中は「読み上げ設定」の「起動」ボタンで起こしてくださいねー"},
-    {"kw": ["エンジン", "Qwen", "Irodori", "切り替え", "切替", "AIモデル"],
-     "a": "読み上げAIは、日本語が得意な Irodori-TTS v5 ですよー。「設定」タブでモデルのダウンロードや切り替えができますっ"},
-    {"kw": ["セリフ", "一括", "台本", "まとめて", "大量", "エクセル", "Excel", "CSV"],
-     "a": "台本をまとめて音声にするなら「セリフ一括生成」タブですよー！ エクセルを読み込んで、キャラごとに声を割り当てて、一括生成。動画やゲームのセリフ作りにぴったりですっ。テンプレートも作れます"},
-    {"kw": ["話速", "速さ", "スピード", "速く", "遅く", "ゆっくり", "早口"],
-     "a": "話す速さは2か所で変えられますよー。トレイの「読み上げ設定」の話速スライダーか、ボイス調整の「話速」ですっ。文に早口やゆっくりの絵文字を入れる手もありますよー"},
-    {"kw": ["seed", "シード", "声が変わる", "声が毎回", "安定", "毎回違う", "毎回変わる", "ばらつき", "一貫"],
-     "a": "クローンの声が毎回変わるときは、シードを固定すると安定しますよー。ボイス調整でseedを決めて「5シード探索」で良いのを探せますっ。気に入ったら「設定をカードに保存」してくださいねー"},
-    {"kw": ["保存", "削除", "消す", "一覧", "管理", "名前"],
-     "a": "作った声は「保存済みボイス調整」で管理しますよー。選んで試聴したり、話速やseedを調整したり、いらない声は「削除」もできますっ。トレイアイコンの画像もここで設定できますよー"},
-    {"kw": ["BGM", "雑音", "ノイズ", "背景音", "音楽"],
-     "a": "参照音声にBGMや雑音があるときは、ボイスクローンの「BGM除去」ボタンを押すと、声だけ取り出してくれますよー。きれいな声でクローンしたほうが、似た声になりますっ"},
-    {"kw": ["読み", "誤読", "読み方", "間違", "仮名", "ふりがな"],
-     "a": "読み方が変なときは、セリフ一括生成なら「セリフ仮名」の欄に正しい読みをひらがなで書けますよー。アプリ全体の読み辞書もあって、よく間違う言葉は登録できますっ"},
-    {"kw": ["遅い", "時間がかかる", "重い", "生成が長い"],
-     "a": "生成が遅いときは、5シード探索や喜怒哀楽4種など、いっぺんに何個も作るボタンは時間がかかりますよー。1個ずつの「試聴」なら速いですっ。モデルの初回ロードも少し待ちますねー"},
-    {"kw": ["エラー", "失敗", "動かない", "落ちた", "バグ"],
-     "a": "うまくいかないときは、モデルを一度アンロードして再ロードすると直ることが多いですよー。「設定」タブのモデル管理か、読み上げ設定の「再起動」を試してくださいねー"},
-    {"kw": ["外部", "API", "他のアプリ", "プログラム", "連携", "コマンド"],
-     "a": "他のプログラムから読み上げを呼ぶこともできますよー！ 読み上げ設定の一番下「外部から叩く」に、curlやPythonのサンプルがありますっ。HTTPでテキストを送るだけで読み上げますよー"},
-    # --- よくあるエラー系 ---
-    {"kw": ["VRAM", "メモリ不足", "out of memory", "OOM", "GPU", "CUDA", "グラボ"],
-     "a": "VRAMが足りないとエラーになりますよー。他の重いアプリやブラウザのタブを閉じてみてくださいっ。設定タブの「モデルを退避」で一度VRAMを空けてから、やり直すのも効きますよー"},
-    {"kw": ["フリーズ", "固ま", "応答しない", "進まない", "止まったまま"],
-     "a": "生成中に固まったように見えても、長い文や複数生成は時間がかかってるだけのことが多いですよー。しばらく待ってもダメなら、読み上げ設定の「再起動」でデーモンを立て直してくださいねー"},
-    {"kw": ["ポート", "port", "7860", "7870", "アドレスが使用", "起動できない", "二重起動", "既に使用", "address in use"],
-     "a": "ポートが使われてて起動できないときは、前のNoaTTSがまだ動いてるのかもですよー。タスクマネージャでpythonを終了するか、パソコンを再起動してからもう一度試してくださいっ"},
-    {"kw": ["ダウンロード", "モデル", "初回", "DL", "落ちてこない", "進まない", "ネット"],
-     "a": "初回はモデルをネットからダウンロードするので、時間がかかったり、回線が不安定だと失敗することがありますよー。安定したネットでもう一度起動すると、続きから取得してくれますっ"},
-    {"kw": ["参照音声", "読み込めない", "wav", "mp3", "ファイル形式", "対応してない"],
-     "a": "参照音声が読み込めないときは、ファイル形式を確認してくださいねー。wavが一番確実ですっ。長すぎる音声もうまくいかないことがあるので、3〜10秒くらいに切ってから入れてみてくださいー"},
-    {"kw": ["文字化け", "変な音", "ノイズ", "壊れた", "ガビガビ", "おかしな音"],
-     "a": "音が壊れたりノイズが乗るときは、参照音声の品質が原因のことが多いですよー。雑音の少ないきれいな音声を使って、BGM除去もかけてみてくださいっ。seedを変えると改善することもありますよー"},
-    {"kw": ["長い", "音声が長すぎ", "余計", "繰り返し", "同じこと", "ループ"],
-     "a": "音声が長すぎたり同じ言葉を繰り返すときは、セリフが短いのに指示が長いと起きやすいですよー。一括生成なら自動でリトライしてくれますっ。指示を短くするか、絵文字での感情指定に切り替えるのも手ですよー"},
-    {"kw": ["インストール", "起動しない", "exe", "立ち上がらない", "依存", "ライブラリ", "pip"],
-     "a": "起動しないときは、必要なライブラリが入ってない可能性がありますよー。requirements.txtでインストールし直してくださいっ。PyTorchはお使いのGPUに合わせて別に入れる必要がありますよー"},
-    {"kw": ["遅延", "もたつく", "反応が遅い", "ワンテンポ"],
-     "a": "最初の1回はモデルをVRAMに読み込むので待ちますが、2回目以降は速くなりますよー。準備完了の緑マルが出てから使うと快適ですっ。それでも遅いなら、生成数を減らしてみてくださいねー"},
-]
+from ui.noa_lines import FAQ, SCRIPTS
 
 
 def _mascot_head_html() -> str:
-    """右上固定のノア(表情差分+口パク) + LINE風吹き出し + 会話JS を返す。
-    head に注入され、Gradioのレイアウト外で position:fixed 表示する。
-    表情画像は base64 で全種埋め込む。"""
-    import base64 as _b64
-    import json as _json
-    noa_dir = Path(__file__).parent.parent / "assets" / "noa"
-
-    def _b64img(p: Path) -> str:
-        if p.exists():
-            return "data:image/png;base64," + _b64.b64encode(p.read_bytes()).decode("ascii")
-        return ""
-
-    # 表情10種 + 口パク5種を base64 辞書に
-    faces = {}
-    for name in ["normal", "nikkori", "majime", "komari", "okori",
-                 "naki", "odoroki", "tere", "doya", "jito", "doya2"]:
-        faces[name] = _b64img(noa_dir / f"face_{name}.png")
-    mouths = {}
-    for name in ["A", "I", "U", "E", "O"]:
-        mouths[name] = _b64img(noa_dir / f"mouth_{name}.png")
-    # フォールバック (分割前の単一画像)
-    fallback = _b64img(Path(__file__).parent.parent / "assets" / "mascot.png")
-    # 指差し「ココ!」マーカー画像
-    point_img = _b64img(noa_dir / "point_here.png")
-    # 吹き出しに出す説明画像(設定スクショ・トレイアイコン見本等)
-    _assets = Path(__file__).parent.parent / "assets"
-    bubble_imgs = {
-        "settings_hint.png": _b64img(noa_dir / "settings_hint.png"),
-        # トレイアイコン見本: 色付き(稼働中)=walk / 白黒+zZ(停止中)=idle
-        "tray_active.png": _b64img(_assets / "walk" / "frame_00.png"),
-        "tray_idle.png": _b64img(_assets / "idle.png"),
-    }
-
-    bubble_imgs_js = _json.dumps(bubble_imgs, ensure_ascii=False)
-    faces_js = _json.dumps(faces, ensure_ascii=False)
-    mouths_js = _json.dumps(mouths, ensure_ascii=False)
-    scripts_js = _json.dumps(_NOA_SCRIPTS, ensure_ascii=False)
-    faq_js = _json.dumps(_FAQ, ensure_ascii=False)
-    default_img = faces.get("normal") or fallback
-
+    """右上固定のノアと LINE 風吹き出しの見た目。CSS だけを返す。画像とセリフは _mascot_js() が持つ。"""
     return f"""
 <style>
 #noa-fixed {{
@@ -204,6 +22,7 @@ def _mascot_head_html() -> str:
   width: 160px; height: auto; pointer-events: auto;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,.35));
 }}
+@media (min-width: 3000px) {{ #noa-fixed {{ zoom: 1.35; }} }}
 #noa-bubble {{
   pointer-events: auto; max-width: 270px; margin-right: 8px; margin-top: 12px;
   background: #fff; color: #222; border-radius: 16px; padding: 12px 14px;
@@ -258,6 +77,8 @@ def _mascot_head_html() -> str:
   padding: 4px 8px; font-size: 12px; }}
 #noa-search-btn {{ cursor: pointer; border: none; background: #7a5fd8; color: #fff;
   border-radius: 8px; padding: 4px 10px; }}
+#noa-guide {{ cursor: pointer; border: 1px solid #7a5fd8; border-radius: 8px; margin-bottom: 9px;
+  padding: 4px 12px; font-size: 12px; background: #fff; color: #5a4aa8; font-weight: 600; }}
 /* 砂のように消える演出 */
 @keyframes noaCrumble {{
   0%   {{ opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }}
@@ -325,12 +146,16 @@ def _mascot_js() -> str:
     mouths = {n: _b64img(noa_dir / f"mouth_{n}.png") for n in ["A","I","U","E","O"]}
     fallback = _b64img(_P(__file__).parent.parent / "assets" / "mascot.png")
     point_img = _b64img(noa_dir / "point_here.png")
-    bubble_imgs = {"settings_hint.png": _b64img(noa_dir / "settings_hint.png")}
+    # 吹き出しに出す説明画像。トレイの見本だけは、本物のアイコンの絵を使う
+    names = {x["img"] for lines in SCRIPTS.values() for x in lines if x.get("img")}
+    tray = {"tray_active.png": "walk/frame_00.png", "tray_idle.png": "idle.png"}
+    bubble_imgs = {n: _b64img(noa_dir.parent / tray[n] if n in tray else noa_dir / n) for n in names}
     bubble_imgs_js = _json.dumps(bubble_imgs, ensure_ascii=False)
     faces_js = _json.dumps(faces, ensure_ascii=False)
     mouths_js = _json.dumps(mouths, ensure_ascii=False)
-    scripts_js = _json.dumps(_NOA_SCRIPTS, ensure_ascii=False)
-    faq_js = _json.dumps(_FAQ, ensure_ascii=False)
+    scripts_js = _json.dumps(SCRIPTS, ensure_ascii=False)
+    faq_js = _json.dumps(FAQ, ensure_ascii=False)
+    search_js = (_P(__file__).parent / "noa_search.js").read_text(encoding="utf-8")
     default_img = faces.get("normal") or fallback
     return f"""
 () => {{
@@ -343,6 +168,7 @@ def _mascot_js() -> str:
   const DEFAULT_IMG = "{default_img}";
   const TTS_URL = "http://127.0.0.1:7870/say";
   let mode = "intro", idx = 0, mouthTimer = null;
+  {search_js}
 
   // head に書いた <div> はブラウザが無視するため、JSで body に挿入する。
   function injectMascot() {{
@@ -360,16 +186,20 @@ def _mascot_js() -> str:
           <div id="noa-submenu" style="display:none;">
             <button data-mode="intro">かんたん紹介</button>
             <button data-mode="voiceclone">ボイスクローン</button>
+            <button data-mode="voicedesign">ボイスデザイン</button>
+            <button data-mode="tuning">声の調整</button>
+            <button data-mode="script">台本</button>
             <button data-mode="batch">セリフ一括生成</button>
             <button data-mode="settings">読み上げ設定</button>
           </div>
           <div id="noa-search" style="display:none;">
-            <input id="noa-search-input" type="text" placeholder="調べたいことを入力…">
+            <input id="noa-search-input" type="text" placeholder="例: 声が出ない、速さを変えたい">
             <button id="noa-search-btn">🔍</button>
           </div>
           <div id="noa-step"></div>
           <img id="noa-bubble-img" style="display:none;">
           <div id="noa-text">…</div>
+          <button id="noa-guide" style="display:none;">▶ 案内を見る</button>
           <div id="noa-ctrl">
             <button id="noa-prev">◀ 前へ</button>
             <button id="noa-next">次へ ▶</button>
@@ -391,8 +221,13 @@ def _mascot_js() -> str:
   let noaUnlocked = false;
   try {{ noaUnlocked = localStorage.getItem("noaUnlocked") === "1"; }} catch (e) {{}}
   const TTS_STOP = TTS_URL.replace(/\\/say$/, "/stop");  // 停止エンドポイント
+  // 画面の文 → 声に出す文。「Q.」「A.」と飾りの記号は読まない。YOMI は、そのままだと読み間違える言葉
+  const YOMI = [[/\\bwav\\b/gi, "ウェーブ"], [/\\bnoa\\b/g, "ノア"], [/\\bdemucs\\b/gi, "デミュックス"], [/\\bdaemon\\b/g, "デーモン"], [/\\bogg\\b/g, "オグ"]];
+  const spoken = text => YOMI.reduce((t, [re, y]) => t.replace(re, y), text).replace(/([？！。?!]?)\\nA\\.\\s*/g, (m, end) => end || "。").replace(/^[QA]\\.\\s*/gm, "").replace(/([？！。?!])\\n/g, "$1").replace(/\\n/g, "、")
+    .replace(/[▾▶◀★①-⑳]\\s*/g, "").replace(/⇔/g, "と");
   function speak(text) {{
     if (noaMuted) return;  // OFF時は読み上げない
+    text = spoken(text);
     try {{
       // 今読んでいる読み上げを止めてから新しいのを送る(次の文に送ったら即切替)
       fetch(TTS_STOP, {{ method: "POST" }}).catch(() => {{}});
@@ -421,7 +256,7 @@ def _mascot_js() -> str:
   }}
 
   function show(i) {{
-    const list = SCRIPTS[mode];
+    const list = linesOf(mode);
     const t = document.getElementById("noa-text");
     const s = document.getElementById("noa-step");
     const nextBtn = document.getElementById("noa-next");
@@ -441,10 +276,29 @@ def _mascot_js() -> str:
     }}
     // トレイ方向(画面右下隅)を指差す
     showTrayPointer(!!line.pointTray);
-    speak(line.t.replace(/\\n/g, "、"));  // 読み上げは改行を読点に(間を自然に)
+    showGuideBtn(line.g);
+    speak(line.t);
     nextBtn.textContent = (i >= list.length - 1) ? "最初から ↺" : "次へ ▶";
     // チュートリアルの操作案内: 対象要素へスクロール+ハイライト、タブは開く
-    highlightTarget(line.click, line.target);
+    highlightTarget(line.click, line.target, line.point);
+  }}
+
+  // 応援は、毎回ちがうセリフから始まるように混ぜる。時間帯が決まっているもの (h) は、その時間だけ
+  let cheerLines = null;
+  function linesOf(m) {{
+    if (m !== "cheer") return SCRIPTS[m];
+    if (!cheerLines) {{
+      const h = new Date().getHours(), now = x => !x.h || (x.h[0] < x.h[1] ? h >= x.h[0] && h < x.h[1] : h >= x.h[0] || h < x.h[1]);
+      cheerLines = SCRIPTS.cheer.filter(now).map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    }}
+    return cheerLines;
+  }}
+  // Q&A の答えから、くわしい案内へ進むボタン
+  function showGuideBtn(guide) {{
+    const b = document.getElementById("noa-guide");
+    if (!b) return;
+    b.style.display = guide ? "" : "none";
+    b.onclick = () => setMode(guide);
   }}
 
   // ハイライトは要素のクラスをいじらず、上に「マーカー(光るリング+指差し)」を
@@ -533,37 +387,41 @@ def _mascot_js() -> str:
     _updateMarker();  // 追従ループ開始
   }}
 
-  function highlightTarget(clickLabel, targetId) {{
+  // clickLabel = 開くタブ (入れ子なら外側から順に配列で) / pointLabel = 光らせるだけのタブ
+  let _hlSeq = 0;
+  async function highlightTarget(clickLabel, targetId, pointLabel) {{
+    const me = ++_hlSeq;
     clearHighlight();
-    if (clickLabel) {{
-      // タブステップ: タブボタンをクリックして開き、そのボタン自体をハイライト
-      const tabBtn = findTabButton(clickLabel);
-      if (tabBtn) {{
-        try {{ tabBtn.click(); }} catch (e) {{}}
-        // target が無ければタブボタンをピンポイントでハイライト
-        if (!targetId) {{ scrollAndHighlight(tabBtn); return; }}
-      }}
+    if (pointLabel) {{ scrollAndHighlight(findTabButton(pointLabel)); return; }}
+    let last = null;
+    for (const label of [].concat(clickLabel || [])) {{
+      const tab = findTabButton(label);
+      if (!tab) continue;
+      last = tab;
+      if (tab.getAttribute("aria-selected") === "true") continue;
+      try {{ tab.click(); }} catch (e) {{}}
+      await new Promise(r => setTimeout(r, 450));  // タブの中身が出るのを待つ
+      if (me !== _hlSeq) return;  // 待っている間に次のセリフへ進んだ
     }}
-    if (!targetId) return;
-    // 入力欄ステップ: タブが開くのを待ってから対象をハイライト
-    setTimeout(() => {{
-      scrollAndHighlight(document.getElementById(targetId));
-    }}, clickLabel ? 450 : 60);
+    scrollAndHighlight(targetId ? document.getElementById(targetId) : last && last.isConnected ? last : null);
   }}
 
   function setMode(m) {{
-    mode = m; idx = 0;
-    // メニュー(ヘルプ/応援)とサブメニュー(intro/voiceclone/settings)のactive管理
+    // 応援を押し直した時は、次のセリフへ
+    idx = m === "cheer" && mode === "cheer" ? (idx + 1) % linesOf(m).length : 0;
+    if (m === "cheer" && !idx) cheerLines = null;
+    mode = m;
+    // メニュー(ヘルプ/応援)とサブメニュー(使い方の案内)のactive管理
     document.querySelectorAll("#noa-menu button[data-mode], #noa-submenu button").forEach(b => {{
       b.classList.toggle("active", b.dataset.mode === m);
     }});
     // 「使い方」系のモードなら使い方ボタンをactiveに
     const usageBtn = document.getElementById("noa-usage-btn");
-    if (usageBtn) usageBtn.classList.toggle("active", ["intro","voiceclone","settings"].includes(m));
+    if (usageBtn) usageBtn.classList.toggle("active", !["help", "cheer"].includes(m));
     // ヘルプモードのときだけ検索欄を出す
     const sb = document.getElementById("noa-search");
     if (sb) sb.style.display = (m === "help") ? "flex" : "none";
-    show(0);
+    show(idx);
   }}
 
   // 検索ワードを処理。隠しワードなら特別演出、それ以外はヘルプを返す。
@@ -609,8 +467,12 @@ def _mascot_js() -> str:
     const img = document.getElementById("noa-img");
     const s = document.getElementById("noa-step");
     const query = (q || "").trim();
+    // 前の案内の光る枠や画像を片づける
+    highlightTarget(); showTrayPointer(false); showGuideBtn(null);
+    const bimg = document.getElementById("noa-bubble-img");
+    if (bimg) bimg.style.display = "none";
     // 隠しワード: ノアを消す系
-    if (/消す|削除|消去|消し方|アンインストール|お前を消す/.test(query)) {{
+    if (noaGoodbye(query)) {{
       if (s) s.textContent = "";
       // 読み上げ時間の目安(1文字 ~190ms + 余白)。読み終わる前に次へ行かないよう待つ。
       const speakMs = (txt) => txt.replace(/[、。…！？\\s]/g, "").length * 190 + 1200;
@@ -649,56 +511,37 @@ def _mascot_js() -> str:
     }}
     // 通常の検索: Q&Aデータベースからキーワードマッチして回答を出す。
     if (!query) {{ setMode("help"); return; }}
-    const ql = query.toLowerCase();
-    // 各FAQのキーワードが入力に含まれるかでスコアリング。
-    // 長いキーワードほど具体的なので重く配点 (「ポート」>「エラー」)。
-    let bestList = [];
-    let bestScore = 0;
-    for (const item of FAQ) {{
-      let score = 0;
-      for (const kw of item.kw) {{
-        if (ql.indexOf(kw.toLowerCase()) !== -1) score += kw.length;
-      }}
-      if (score > bestScore) {{ bestScore = score; bestList = [item]; }}
-      else if (score === bestScore && score > 0) {{ bestList.push(item); }}
-    }}
+    _searchHits = noaSearch(FAQ, query);
+    _searchIdx = 0;
     // 検索モードに入る(intro等の連続再生を止める)
     mode = "search"; idx = 0;
+    document.getElementById("noa-next").textContent = "次へ ▶";
+    if (_searchHits.length) {{ showHit(); return; }}
     if (s) s.textContent = "";
-    if (bestScore > 0) {{
-      // ヒットした回答を順番に表示できるよう配列に積む
-      _searchHits = bestList.map(it => it.a);
-      _searchIdx = 0;
-      if (img && FACES["nikkori"]) img.src = FACES["nikkori"];
-      const head = bestList.length > 1
-        ? ("「" + query + "」について、" + bestList.length + "件みつけましたよーっ。") : "";
-      const msg = head + _searchHits[0];
-      if (t) t.textContent = msg;
-      if (bestList.length > 1 && s) s.textContent = "1 / " + bestList.length;
-      speak(msg);
-    }} else {{
-      // マッチ無し: 近い案内 + ヘルプ誘導
-      _searchHits = [];
-      if (img && FACES["komari"]) img.src = FACES["komari"];
-      const msg = "うーん、「" + query + "」についてはぴったりの答えが見つからなかったですー。" +
-        "「声の作り方」「読み上げ」「感情」「エラー」みたいな言葉で聞いてみてくださいっ。" +
-        "あと『ヘルプ』ボタンを押すと、よくある質問をまとめて見られますよー";
-      if (t) t.textContent = msg;
-      speak(msg);
-    }}
+    if (img && FACES["komari"]) img.src = FACES["komari"];
+    const msg = "うーん、『" + query + "』の答えは見つからなかったですー。" +
+      "『声が出ない』『速さ』『読み間違い』みたいに、短い言葉で聞いてみてくださいっ。" +
+      "「ヘルプ」を押すと、よくある質問を順番に見られますよー";
+    if (t) t.textContent = msg;
+    speak(msg);
   }}
 
   // 検索結果が複数あるとき、次へ/前へで送る
   let _searchHits = [], _searchIdx = 0;
+  function showHit() {{
+    const it = _searchHits[_searchIdx], text = "Q." + it.q + "\\nA." + it.a;
+    const img = document.getElementById("noa-img");
+    if (img) img.src = FACES[it.f || "nikkori"];
+    document.getElementById("noa-text").textContent = text;
+    document.getElementById("noa-step").textContent = _searchHits.length > 1
+      ? "近い質問 " + (_searchIdx + 1) + " / " + _searchHits.length : "";
+    showGuideBtn(it.g);
+    speak(text);
+  }}
   function searchStep(dir) {{
-    if (!_searchHits.length) return false;
-    _searchIdx = Math.max(0, Math.min(_searchHits.length - 1, _searchIdx + dir));
-    const t = document.getElementById("noa-text");
-    const s = document.getElementById("noa-step");
-    if (t) t.textContent = _searchHits[_searchIdx];
-    if (s) s.textContent = (_searchIdx + 1) + " / " + _searchHits.length;
-    speak(_searchHits[_searchIdx]);
-    return true;
+    if (!_searchHits.length) return;
+    _searchIdx = (_searchIdx + dir + _searchHits.length) % _searchHits.length;
+    showHit();
   }}
 
   function init() {{
@@ -725,13 +568,13 @@ def _mascot_js() -> str:
     const prevBtn = document.getElementById("noa-prev");
     nextBtn.onclick = () => {{
       if (mode === "search") {{ searchStep(1); return; }}  // 検索結果を次へ
-      idx = (idx + 1) % SCRIPTS[mode].length; show(idx);
+      idx = (idx + 1) % linesOf(mode).length; show(idx);
     }};
     if (prevBtn) prevBtn.onclick = () => {{
       if (mode === "search") {{ searchStep(-1); return; }}  // 検索結果を前へ
-      const n = SCRIPTS[mode].length; idx = (idx - 1 + n) % n; show(idx);
+      const n = linesOf(mode).length; idx = (idx - 1 + n) % n; show(idx);
     }};
-    closeBtn.onclick = () => {{ box.style.display = "none"; reopen.style.display = "block"; }};
+    closeBtn.onclick = () => {{ box.style.display = "none"; reopen.style.display = "block"; highlightTarget(); showTrayPointer(false); }};
     // 読み上げ ON/OFF トグル
     const muteBtn = document.getElementById("noa-mute");
     if (muteBtn) muteBtn.onclick = () => {{
@@ -750,7 +593,7 @@ def _mascot_js() -> str:
     if (searchBtn && searchInput) {{
       const run = () => doSearch(searchInput.value);
       searchBtn.onclick = run;
-      searchInput.onkeydown = (e) => {{ if (e.key === "Enter") run(); }};
+      searchInput.onkeydown = (e) => {{ if (e.key === "Enter" && !e.isComposing) run(); }};
     }}
     // 設定タブの「ノアを表示する」チェックボックスを監視。
     // 未unlock時のOFFは、クリックをcaptureで横取りして阻止(Gradioに届く前)。
@@ -800,9 +643,27 @@ _APP_CSS = """
    ノア(右上 position:fixed)と被らないよう右に少し余白を残す。 */
 .gradio-container {
   width: 100% !important;
-  max-width: 1280px !important;
+  max-width: max(1280px, 64vw) !important;
   margin-left: auto !important;
   margin-right: auto !important;
 }
-/* 主要ボタンが横いっぱいに伸びて間延びするのを抑える(最小幅は確保) */
+/* 話し方のボタン (保存済みボイス調整) */
+.sty-box { gap: 6px !important; }
+.sty-row { gap: 6px !important; flex-wrap: wrap !important; align-items: center !important; }
+.sty-row > * { flex: 0 0 auto !important; min-width: 0 !important; width: auto !important; }
+.sty-name { width: 5.5em !important; font-size: var(--text-sm); }
+.sty-chip.sty-on { background: #7a5fd8 !important; color: #fff !important; }
 """
+
+# css= に書くと @media の中が効かない (Gradio がセレクタを書き換える) ので、gr.HTML の <style> で入れる
+_WIDE_CSS = """<style>
+/* 広い画面では文字と余白も大きくする。zoom は使わない (Gradio のドロップダウンの位置がずれるため) */
+@media (min-width: 2400px) { :root, .gradio-container {
+  --text-xs: 11.5px !important; --text-sm: 14px !important; --text-md: 16px !important; --text-lg: 18px !important; --text-xl: 25px !important; --text-xxl: 30px !important;
+  --spacing-lg: 10px !important; --spacing-xl: 12px !important; --input-padding: 12px !important;
+} }
+@media (min-width: 3000px) { :root, .gradio-container {
+  --text-xs: 13px !important; --text-sm: 16px !important; --text-md: 19px !important; --text-lg: 21px !important; --text-xl: 29px !important; --text-xxl: 36px !important;
+  --spacing-lg: 12px !important; --spacing-xl: 15px !important; --input-padding: 14px !important; --layout-gap: 22px !important;
+} }
+</style>"""

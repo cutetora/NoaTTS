@@ -306,8 +306,10 @@ HTML = r"""<!DOCTYPE html>
   button:disabled{opacity:.4;cursor:not-allowed;}
   .b-pri{background:linear-gradient(135deg,var(--accent),var(--accent2));}
   .b-sub{background:#3a3048;} .b-stop{background:#4a4356;}
-  .emoji-row{display:flex;flex-wrap:wrap;gap:6px;}
-  .emoji-row button{background:#2e2640;padding:6px 10px;font-size:12px;}
+  .sty-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px;}
+  .sty-row b{width:70px;font-size:12px;font-weight:400;color:var(--muted);}
+  .sty-row button{background:#2e2640;padding:6px 10px;font-size:12px;}
+  .sty-row button.sty-on{background:var(--accent2);}
   .vram-gauge{display:flex;width:100%;height:22px;border-radius:7px;overflow:hidden;
     background:#2e2640;border:1px solid var(--line);}
   .vram-noa{height:100%;background:linear-gradient(90deg,#d8557a,#e0769a);transition:width .4s;}
@@ -446,9 +448,9 @@ HTML = r"""<!DOCTYPE html>
   <div class="card">
     <h2>テスト読み上げ</h2>
     <textarea id="text" placeholder="読み上げさせたい文を入力…"></textarea>
-    <div style="font-size:12px;color:var(--muted);margin:8px 0 4px;">感情絵文字を挿入 (文中に入れると、その感情の指示になります):</div>
-    <div class="emoji-row">__EMOJI_PALETTE__</div>
-    <input id="emotion" type="text" placeholder="感情 / 話し方 (任意)  例: 嬉しそうに / 落ち着いた口調で" style="margin-top:8px;">
+    <label style="margin:10px 0 5px;">話し方 (任意。下のボタンで付け外しするか、声の様子を文で書く)</label>
+    <textarea id="emotion" oninput="noaStyle.mark(this.value)" placeholder="例: 耳元で囁くように、ひそひそ声で話している。" style="min-height:52px;"></textarea>
+    __STYLE_BUTTONS__
     <div class="row">
       <button class="b-pri" onclick="say()">読み上げる</button>
       <button class="b-stop" onclick="stopSpeak()">中断</button>
@@ -732,35 +734,15 @@ async function say(){
   if(!t){m.textContent='文を入力してくださいませ。';return;}
   m.textContent='送信中…';
   const r=await api.say(t, e);
-  m.textContent=r.ok?('読み上げ開始 ('+r.chars+'字'+(e?' / 感情: '+e:'')+')'):('エラー: '+(r.error||''));
+  m.textContent=r.ok?('読み上げ開始 ('+r.chars+'字'+(e?' / 話し方: '+e:'')+')'):('エラー: '+(r.error||''));
 }
-const EMOTION_SAMPLES=[
-  '楽しそうに弾んだ明るい声で',
-  '悲しげで震える声、今にも泣き出しそう',
-  '怒って語気を強め、苛立った声で',
-  '穏やかでやさしい、落ち着いた声で',
-  '元気いっぱい、ハキハキした声で',
-  '恥ずかしそうに、もじもじした声で',
-  'びっくりして、慌てた声で',
-  '眠そうで、ぼんやりした声で',
-  'クールに淡々と、冷静な声で',
-  'やさしく囁くような、甘い声で',
-  '自信たっぷり、堂々とした声で',
-  '不安げで、おどおどした声で',
-];
 function sample(){
   document.getElementById('text').value='これはテスト送信です。音声が聞こえていますか？';
-  const e=EMOTION_SAMPLES[Math.floor(Math.random()*EMOTION_SAMPLES.length)];
-  document.getElementById('emotion').value=e;
+  const bs=document.querySelectorAll('.sty-row button');
+  setStyle(noaStyle.toggle('', bs[Math.floor(Math.random()*bs.length)].id.slice(4)));
 }
-function insertEmoji(emo){
-  // テスト文の末尾(またはカーソル位置)に感情絵文字を挿入。
-  const t=document.getElementById('text');
-  const s=t.selectionStart, e=t.selectionEnd;
-  if(typeof s==='number'){ t.value=t.value.slice(0,s)+emo+t.value.slice(e); t.selectionStart=t.selectionEnd=s+emo.length; }
-  else { t.value+=emo; }
-  t.focus();
-}
+function setStyle(t){ document.getElementById('emotion').value=t; noaStyle.mark(t); }
+function pickStyle(id){ setStyle(noaStyle.toggle(document.getElementById('emotion').value, id)); }
 async function stopSpeak(){ await api.stop_speaking();
   document.getElementById('tmsg').textContent='中断しました。'; }
 
@@ -800,16 +782,13 @@ window.addEventListener('pywebviewready', init);
 
 
 def _render_html() -> str:
-    """HTML の __EMOJI_PALETTE__ を感情絵文字ボタン群に置換して返す。"""
-    try:
-        from engine.emotion_emoji import EMOTION_EMOJI
-    except Exception:
-        EMOTION_EMOJI = []
-    btns = "".join(
-        f'<button class="b-sub" title="{desc}" onclick="insertEmoji(\'{emo}\')">{emo} {label}</button>'
-        for emo, label, desc in EMOTION_EMOJI
-    )
-    return HTML.replace("__EMOJI_PALETTE__", btns)
+    """HTML に話し方のボタンと、その付け外しの JS を入れて返す。"""
+    from engine import style_palette
+    rows = "".join(
+        f'<div class="sty-row"><b>{g["name"]}</b>' + "".join(
+            f'<button id="sty-{c["id"]}" title="{c["say"]}" onclick="pickStyle(\'{c["id"]}\')">{c["label"]}</button>' for c in g["chips"])
+        + "</div>" for g in style_palette.groups())
+    return HTML.replace("__STYLE_BUTTONS__", rows).replace("<script>", "<script>" + style_palette.js(), 1)
 
 
 def main():

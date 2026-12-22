@@ -1,7 +1,7 @@
 """ボイス作成ドメインのロジック (UI非依存)。
 
 app.py から分離。サンプル生成(custom/design/clone)・BGM除去・ボイスカード保存/
-削除/試聴・トレイアイコン設定。UI(ui_voice_create.py / app.py)から呼ばれる。
+削除/試聴。UI(ui_voice_create.py / app.py)から呼ばれる。
 エンジン/設定/進捗は engine_control の共有層を使う。
 """
 import os
@@ -239,36 +239,9 @@ print("OK")
         return None, f"エラー: {e}"
 
 
-def _save_voice_icon(name: str, icon_image) -> str:
-    """ボイスのトレイアイコン画像を voices/<名>/icon.png に保存。
-    トレイ表示向けに正方形(透過維持)で保存する。icon_image は PIL.Image か
-    パス文字列 (Gradio Image)。空なら何もしない。戻り値: 状況メッセージ(空可)。"""
-    if icon_image is None:
-        return ""
-    try:
-        from PIL import Image
-        img = icon_image if isinstance(icon_image, Image.Image) else Image.open(icon_image)
-        img = img.convert("RGBA")
-        # 正方形にクロップ (中央)
-        w, h = img.size
-        s = min(w, h)
-        left, top = (w - s) // 2, (h - s) // 2
-        img = img.crop((left, top, left + s, top + s))
-        # トレイ用に程よいサイズへ
-        if s > 256:
-            img = img.resize((256, 256), Image.LANCZOS)
-        voice_dir = Path(cfg.voices_dir) / name
-        voice_dir.mkdir(parents=True, exist_ok=True)
-        img.save(str(voice_dir / "icon.png"))
-        return " / アイコン保存"
-    except Exception as e:
-        return f" / アイコン保存失敗: {e}"
-
-
 def save_voice_action(name, voice_type, language, speaker, voice_desc,
                       ref_audio_path, ref_text, sample_audio,
-                      seed=-1, attribute="", speed=1.0, max_pause_sec=0.0,
-                      icon_image=None):
+                      seed=-1, attribute="", speed=1.0, max_pause_sec=0.0):
     if not name:
         return "ボイス名を入力してください", gr.update()
     try:
@@ -300,8 +273,7 @@ def save_voice_action(name, voice_type, language, speaker, voice_desc,
 
         vm.save_voice(vc, sample_audio=sample_wav, sample_sr=sample_sr,
                        ref_audio_data=ref_data, ref_sr=ref_sr_val)
-        icon_msg = _save_voice_icon(name, icon_image)
-        return f"'{name}' を保存しました{icon_msg}", gr.update(choices=vm.get_voice_choices())
+        return f"'{name}' を保存しました", gr.update(choices=vm.get_voice_choices())
     except Exception as e:
         return f"保存エラー: {e}", gr.update()
 
@@ -490,25 +462,3 @@ def preview_voice(name):
     if p and os.path.exists(p):
         return p
     return None
-
-
-def set_voice_icon_action(name, icon_image):
-    """選択中のボイスにトレイアイコン画像を設定 (voices/<名>/icon.png)。"""
-    if not name:
-        return "ボイスを選択してください"
-    if icon_image is None:
-        return "画像を選択してください"
-    msg = _save_voice_icon(name, icon_image)
-    if "失敗" in msg:
-        return f"'{name}' {msg.strip(' /')}"
-    return f"'{name}' のトレイアイコンを設定しました (voices/{name}/icon.png)"
-
-
-def get_voice_icon_path(name):
-    """選択中ボイスの既存アイコンパス (プレビュー用)。無ければ None。"""
-    if not name:
-        return None
-    p = Path(cfg.voices_dir) / name / "icon.png"
-    return str(p) if p.exists() else None
-
-
