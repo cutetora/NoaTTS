@@ -21,6 +21,8 @@ from pathlib import Path
 import pystray
 from PIL import Image
 
+from daemon import launch as daemon_launch
+
 ROOT = Path(__file__).parent
 ASSETS = ROOT / "assets"
 STATE_FILE = ASSETS / "_state.txt"
@@ -446,6 +448,7 @@ def build_menu():
         pystray.MenuItem("🌐 Voice Studio を開く", open_in_browser, default=True),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("🎤 ボイス選択", build_voice_submenu()),
+        pystray.MenuItem("🔁 読み上げエンジン", build_engine_submenu()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(
             lambda item: "▶️ モデル再ロード" if state["idle_mode"] else "💤 モデル退避",
@@ -457,6 +460,10 @@ def build_menu():
     )
 
 
+_v5_python = daemon_launch.v5_python
+_daemon_engine = daemon_launch.selected_engine
+
+
 def _start_daemon_if_needed():
     """読み上げ daemon (noa) が未起動なら起動する。
     noa_tts_daemon.py は引数なしだと既定ボイス noa で立つ。"""
@@ -465,13 +472,44 @@ def _start_daemon_if_needed():
     creationflags = 0
     if os.name == "nt":
         creationflags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
+    cmd, env = daemon_launch.daemon_command(PYTHON_EXE)
     try:
         subprocess.Popen(
-            [PYTHON_EXE, str(DAEMON_SCRIPT)], cwd=str(ROOT),
-            creationflags=creationflags,
+            cmd, cwd=str(ROOT),
+            creationflags=creationflags, env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
+
+
+def set_daemon_engine(eng: str):
+    """読み上げエンジンを切り替える。設定に保存し、daemon を止めて立て直す (モデル読込に数十秒)。"""
+    if eng == "v5" and _v5_python() is None:
+        return
+    try:
+        from config import AppConfig
+        cfg = AppConfig.load()
+        if cfg.daemon_engine == eng:
+            return
+        cfg.daemon_engine = eng
+        cfg.save()
+    except Exception:
+        return
+
+    def _restart():
+        _stop_daemon()
+        _start_daemon_if_needed()
+    threading.Thread(target=_restart, daemon=True).start()
+
+
+def build_engine_submenu():
+    has_v5 = _v5_python() is not None
+    return pystray.Menu(
+        pystray.MenuItem("v3 (標準)", lambda i, _: set_daemon_engine("v3"),
+                         checked=lambda item: _daemon_engine() == "v3", radio=True),
+        pystray.MenuItem("v5 (試験中)" if has_v5 else "v5 (未導入)", lambda i, _: set_daemon_engine("v5"),
+                         checked=lambda item: _daemon_engine() == "v5", radio=True, enabled=has_v5),
+    )
 
 
 def _open_browser_maximized():

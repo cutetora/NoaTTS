@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-v5/
+setup_v5.log
 venv/
 env/
 

@@ -23,6 +23,7 @@ from pathlib import Path
 import webview
 
 from voice import voice_trash as _vt
+from daemon import launch as daemon_launch
 
 ROOT = Path(__file__).parent
 PYTHON_EXE = sys.executable
@@ -79,7 +80,9 @@ class Api:
             return {"running": False}
         return {"running": True, "voice": h.get("voice"),
                 "speed": h.get("speed", 1.0), "auto": h.get("auto", False),
-                "speaking": h.get("speaking", False), "model": h.get("model")}
+                "speaking": h.get("speaking", False), "model": h.get("model"),
+                # engine を返さない古い daemon は v3
+                "engine": h.get("engine", "v3")}
 
     def voices(self):
         if not port_open(API_PORT):
@@ -109,11 +112,11 @@ class Api:
             info["studio"] = 0
         return info
 
-    def models(self):
-        """irodori の使用可能モデル一覧 (DL状態付き)。daemon 不要。"""
+    def models(self, engine="v3"):
+        """読み上げモデルの一覧 (DL状態付き)。engine は daemon の /health の engine ("v3" / "v5")。"""
         try:
             import engine.models_catalog as mcat
-            entries = mcat.list_for_ui("irodori", include_hf=False)
+            entries = mcat.list_for_ui("irodori_v5" if engine == "v5" else "irodori", include_hf=False)
             return {"ok": True, "models": [
                 {"repo_id": e.repo_id, "label": e.label, "role": e.role,
                  "downloaded": mcat.is_downloaded(e.repo_id)} for e in entries]}
@@ -131,6 +134,9 @@ class Api:
     def set_lightweight(self, enabled):
         """軽量モード(int4 軽量モデル ~1.5GB)の ON/OFF。settings.json に永続化し、
         稼働中の daemon の使用モデルも即切り替える。OFF で通常 bf16 (500M v3) に戻す。"""
+        if port_open(API_PORT) and _http("/health").get("engine") == "v5":
+            return {"ok": False, "lightweight": False,
+                    "error": "軽量モードは v3 だけの機能です (v5 には int4 版がありません)"}
         try:
             from config import AppConfig
             from engine.irodori_engine import IrodoriEngine
@@ -172,13 +178,16 @@ class Api:
         creationflags = 0
         if os.name == "nt":
             creationflags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
+        # トレイと同じ規則で v3 / v5 を選ぶ (ここで v3 を決め打ちすると、v5 を選んでいても v3 が立つ)
+        cmd, env = daemon_launch.daemon_command(PYTHON_EXE)
         subprocess.Popen(
-            [PYTHON_EXE, str(DAEMON_SCRIPT)], cwd=str(ROOT),
+            cmd, cwd=str(ROOT), env=env,
             creationflags=creationflags,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # 4. HTTP が立ち、/health が ok を返すまで待つ
+        # 4. HTTP が立ち、/health が ok を返すまで待つ (v5 は初回のモデル取得が長い)
+        limit = 180 if env else 90
         t0 = time.time()
-        while time.time() - t0 < 90:
+        while time.time() - t0 < limit:
             if port_open(API_PORT) and _http("/health").get("ok"):
                 return {"ok": True, "started": True, "status": self.status()}
             time.sleep(0.5)
@@ -427,8 +436,9 @@ HTML = r"""<!DOCTYPE html>
 
   <div class="card">
     <h2>使用モデル</h2>
-    <label>読み上げモデル (Irodori)</label>
+    <label id="modelLabel">読み上げモデル (Irodori)</label>
     <select id="model" onchange="setModel()"></select>
+    <div class="msg" id="engineNote"></div>
     <div class="msg" id="mmsg"></div>
   </div>
 
@@ -506,6 +516,8 @@ HTML = r"""<!DOCTYPE html>
 // api は pywebview 準備完了後に代入する (最上部で window.pywebview.api を
 // 参照すると、まだ undefined でTypeErrorになり初期化全体が止まる)
 let api = null;
+// daemon のエンジン ("v3" / "v5")。変わったらモデル一覧を作り直す
+let curEngine = 'v3';
 
 async function refresh() {
   if (!api) return;
@@ -514,17 +526,19 @@ async function refresh() {
   const ctrls = ['voice','speed','model'];
   if (s.running) {
     dot.className='dot on';
-    st.textContent='稼働中 — ボイス: '+(s.voice||'?')+' / 話速 '+(+s.speed).toFixed(2)
+    st.textContent='稼働中 — エンジン: Irodori '+(s.engine||'v3')+' / ボイス: '+(s.voice||'?')+' / 話速 '+(+s.speed).toFixed(2)
       +(s.speaking?' (読み上げ中)':'');
     document.getElementById('btnStart').disabled=true;
     document.getElementById('btnStop').disabled=false;
     document.getElementById('speed').value=s.speed;
     document.getElementById('speedval').textContent=(+s.speed).toFixed(2);
+    if ((s.engine||'v3') !== curEngine) { curEngine = s.engine||'v3'; await loadModels(); }
     if (s.model) { const ms=document.getElementById('model');
       if(ms){ if(![...ms.options].some(o=>o.value===s.model)){ const o=document.createElement('option');
         o.value=s.model; o.textContent=s.model.split('/').pop(); ms.appendChild(o); } ms.value=s.model; } }
     { const lw=document.getElementById('lwChk');
-      if(lw){ lw.checked = !!(s.model && s.model.indexOf('int4')>=0); lw.disabled=false; } }
+      if(lw){ lw.checked = !!(s.model && s.model.indexOf('int4')>=0); lw.disabled = (curEngine==='v5');
+        lw.title = curEngine==='v5' ? '軽量モードは v3 だけの機能です' : ''; } }
     setAutoBtn(s.auto);
     ctrls.forEach(id=>document.getElementById(id).disabled=false);
     document.getElementById('btnAuto').disabled=false;
@@ -701,9 +715,12 @@ async function mgRestore(entry, name) {
 async function mgOpenTrash() { try { await api.trash_open(); } catch (e) {} }
 
 async function loadModels() {
-  const r = await api.models();
+  const r = await api.models(curEngine);
   const sel = document.getElementById('model');
   if (!sel) return;
+  document.getElementById('modelLabel').textContent='読み上げモデル (Irodori '+curEngine+')';
+  document.getElementById('engineNote').textContent=
+    'エンジン: Irodori '+curEngine+' — v3 / v5 の切り替えはトレイの「🔁 読み上げエンジン」から';
   sel.innerHTML='';
   (r.models||[]).forEach(m=>{
     const o=document.createElement('option');
