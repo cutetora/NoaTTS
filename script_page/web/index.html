@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台本 — NoaTTS</title>
+<link rel="icon" href="assets/noa_icon.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="look.css">
+<script>document.documentElement.dataset.look = localStorage.getItem('look') === 'c' ? 'c' : 'a';</script>
+</head>
+<body>
+<header class="top">
+  <img src="assets/noa_icon.png" alt="" width="34" height="34">
+  <input id="title" class="title" aria-label="台本の名前" spellcheck="false" autocomplete="off">
+  <div id="view" class="seg" role="radiogroup" aria-label="見せ方"><button role="radio" data-v="script">台本</button><button role="radio" data-v="sheet" title="Excel のような表で直す (Ctrl+E)">表</button></div>
+  <p id="count" class="count"></p>
+  <div id="look" class="seg" role="radiogroup" aria-label="見た目"><button role="radio" data-l="a" title="録音ソフト風">暗い</button><button role="radio" data-l="c" title="ノアの色">明るい</button></div>
+  <div class="acts">
+    <button id="studio" type="button" title="声を作る画面へ戻る">ボイス作成へ</button>
+    <button id="undo" type="button">元に戻す</button>
+    <button id="open" type="button">ファイルを開く</button>
+    <button id="paste" type="button">貼り付けて作る</button>
+    <button id="export" type="button">書き出す</button>
+    <button id="help" type="button" aria-label="キー操作の一覧">キー操作</button>
+  </div>
+  <input id="file" type="file" accept=".csv,.xlsx,.xls" hidden>
+</header>
+
+<main class="work">
+  <aside class="cast" aria-label="配役">
+    <h2>配役</h2>
+    <ul id="cast"></ul>
+    <button id="addrole" class="quiet" type="button">役を足す</button>
+  </aside>
+
+  <section class="script" aria-label="台本">
+    <div class="bar">
+      <div id="tabs" class="tabs" role="tablist"></div>
+      <input id="find" type="search" placeholder="セリフを探す" aria-label="セリフを探す">
+    </div>
+    <ol id="rows" class="rows" tabindex="0" aria-label="セリフの一覧"></ol>
+    <div id="grid" class="grid" role="grid" aria-label="セリフの表"></div>
+    <div class="gfoot"><span id="ginfo"></span><span>F2 直す　Ctrl+D 上を写す　Ctrl+C / V で Excel と行き来　右クリックで行を足す・消す</span></div>
+  </section>
+
+  <aside class="side" aria-label="選んだ行の話し方とテイク">
+    <section class="how">
+      <div class="head"><h2>話し方</h2><div id="target" class="seg" role="radiogroup" aria-label="どこに付けるか"></div></div>
+      <div id="now" class="now"></div>
+      <div id="recent"></div>
+      <div id="palette"></div>
+      <p class="note">濃いボタンほど声がはっきり変わる。3 つの声で実際に作って測った順。</p>
+    </section>
+    <section class="more">
+      <div class="head"><h2>テイク</h2>
+        <label class="sw"><input id="auto" type="checkbox"><span>付けたらすぐ聞く</span></label></div>
+      <div id="takes"></div>
+      <div id="read" class="read"></div>
+    </section>
+  </aside>
+</main>
+
+<footer class="dock">
+  <button id="run" class="run" type="button"></button>
+  <div id="strip" class="strip"><canvas id="line" aria-label="通しの波形。押した所から再生"></canvas><img id="noa" src="assets/run/frame_00.png" alt="" width="40" height="40" hidden></div>
+  <div class="go"><button id="make" class="make" type="button"></button><p id="state" role="status"></p></div>
+</footer>
+
+<div id="pop" class="pop" popover></div>
+<dialog id="dlg"></dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="app.js" type="module"></script>
+</body>
+</html>

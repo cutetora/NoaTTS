@@ -7,14 +7,14 @@ import gradio as gr
 import numpy as np
 import pandas as pd
 
-from engine.engine_control import cfg, vm, monitor, get_engine, sample_audio_kw
+from engine.engine_control import cfg, vm, monitor, get_engine
 from engine.text_utils import normalize_tts_text
-from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from .state import (
     SCRIPT_COLUMNS, RESULT_COLUMNS, generated_audio, voice_check_cache,
     speech_check_cache, generation_context,
 )
 from .checks import run_voice_check, build_result_table
+from .generation import generate_row_audio, resolve_style_caption
 
 
 def on_result_row_select(evt: gr.SelectData):
@@ -51,10 +51,8 @@ def generate_ng_report():
         lines.append(f"\n行{idx}: {status}")
         lines.append(f"  セリフ: {ctx.get('セリフ原文', '')}")
         lines.append(f"  TTS入力テキスト: {ctx.get('TTS入力テキスト', '')}")
-        lines.append(f"  build_instruct全文(初回): {ctx.get('build_instruct結果', '')}")
-        if ctx.get("最終使用instruct", "") != ctx.get("build_instruct結果", ""):
-            lines.append(f"  最終使用instruct: {ctx.get('最終使用instruct', '')}")
-        lines.append(f"  ユーザー指示: {ctx.get('ユーザー指示', '')}")
+        lines.append(f"  Style caption (実際に渡した指示): {ctx.get('Style caption', '')}")
+        lines.append(f"  指示の列: {ctx.get('ユーザー指示', '')}")
         lines.append(f"  キャラ属性: {ctx.get('キャラ属性', '')}")
         lines.append(f"  感情: {ctx.get('感情', '')}")
         lines.append(f"  seed: {ctx.get('seed', '')}")
@@ -101,7 +99,7 @@ def export_ng_excel(df_data, output_dir):
                 "感情": str(row["感情"]),
                 "Qwen3TTSシステムプロンプト": str(row["Qwen3TTSシステムプロンプト"]),
                 "TTS入力テキスト": ctx.get("TTS入力テキスト", ""),
-                "build_instruct全文": ctx.get("build_instruct結果", ""),
+                "Style caption": ctx.get("Style caption", ""),
                 "キャラ属性": ctx.get("キャラ属性", ""),
                 "voice_type": ctx.get("voice_type", ""),
                 "seed": str(ctx.get("seed", "")),
@@ -161,26 +159,13 @@ def regenerate_row(selected_row, df_data, mapping_state, current_result_table=No
         # Use result table values if edited, otherwise fall back to script table
         serif_text = result_serif or str(row["セリフ仮名"]).strip() or str(row["セリフ"])
         text = normalize_tts_text(serif_text)
-        attribute = vc.attribute or char_name
         prompt_text = result_prompt or str(row["Qwen3TTSシステムプロンプト"]).strip()
         eng = get_engine()
-        instruct = type(eng).build_instruct(
-            attribute, str(row["感情"]).strip(),
-            prompt_text, cfg.instruct_template,
-        )
+        caption = resolve_style_caption(vc, str(row["感情"]), prompt_text)
         t0 = time.time()
-        wav, sr = eng.generate_for_script_row(
-            voice_type=vc.voice_type, text=text, language=vc.language,
-            instruct=instruct, speaker=vc.speaker,
-            ref_audio=vc.ref_audio_path, ref_text=vc.ref_text,
-            voice_description=vc.voice_description, seed=vc.seed,
-            **sample_audio_kw(eng, vc),
-        )
-        if getattr(vc, "max_pause_sec", 0.0) > 0:
-            wav = trim_interior_pauses(wav, sr, float(vc.max_pause_sec))
-        if getattr(vc, "speed", 1.0) != 1.0:
-            wav = adjust_speed(wav, sr, float(vc.speed))
+        wav, sr = generate_row_audio(eng, vc, text, vc.seed, caption)
         generated_audio[idx] = (wav, sr)
+        generation_context.setdefault(idx, {})["Style caption"] = caption
         gen_time = time.time() - t0
         # チェックは別ボタンで行うため、ここではキャッシュをクリアして状態のみ更新
         voice_check_cache.pop(idx, None)
@@ -223,22 +208,20 @@ def check_row(selected_row, df_data, current_result_table=None):
 
         # 結果テーブルの編集値を優先 (再生成と同じロジック)
         result_serif = ""
-        result_prompt = ""
         if current_result_table is not None and len(current_result_table) > 0:
             res_df_in = pd.DataFrame(current_result_table, columns=RESULT_COLUMNS) if not isinstance(current_result_table, pd.DataFrame) else current_result_table
             for ri in range(len(res_df_in)):
                 try:
                     if int(res_df_in.iloc[ri]["行"]) == idx:
                         result_serif = str(res_df_in.iloc[ri]["セリフ"]).strip()
-                        result_prompt = str(res_df_in.iloc[ri]["Qwen3TTSシステムプロンプト"]).strip()
                         break
                 except (ValueError, TypeError):
                     continue
 
         serif_text = result_serif or str(row["セリフ仮名"]).strip() or str(row["セリフ"])
         serif_orig = normalize_tts_text(serif_text)
-        prompt_used = result_prompt or str(row["Qwen3TTSシステムプロンプト"]).strip()
-        label, f0 = run_voice_check(idx, expected_text=serif_orig, system_prompt=prompt_used)
+        caption_used = generation_context.get(idx, {}).get("Style caption", "")
+        label, f0 = run_voice_check(idx, expected_text=serif_orig, style_caption=caption_used)
         speech_status, transcribed, _detail = speech_check_cache.get(idx, ("", "", ""))
         voice_check = f"{label} ({f0:.0f}Hz)" if f0 > 0 else label
         info = f"行 {idx} チェック完了 | {label} ({f0:.0f}Hz) | {speech_status} [{transcribed}]"

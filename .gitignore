@@ -11,6 +11,9 @@ env/
 # 生成音声
 output/
 
+# 台本ページの台本とテイク (利用者のデータ)
+script_data/
+
 # ランタイム生成物 (daemon が実行中に作る)
 _tts_say.txt
 _active_voice.txt

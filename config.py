@@ -1,4 +1,5 @@
 import json
+import os
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
@@ -33,13 +34,14 @@ class AppConfig:
     )
 
     # Paths
-    voices_dir: str = str(BASE_DIR / "voices")
+    voices_dir: str = os.environ.get("NOATTS_VOICES_DIR") or str(BASE_DIR / "voices")
     output_dir: str = str(BASE_DIR / "output")
     presets_dir: str = str(BASE_DIR / "presets")
+    script_dir: str = str(BASE_DIR / "script_data")  # 台本ページの台本とテイク
 
     # save 時に書き出さないフィールド (環境依存の絶対パス。BASE_DIR 基準で
     # 毎回再計算されるため保存不要。保存すると他環境で壊れる/配布で邪魔になる)
-    _NO_SAVE = ("voices_dir", "output_dir", "presets_dir")
+    _NO_SAVE = ("voices_dir", "output_dir", "presets_dir", "script_dir")
 
     def save(self):
         data = {k: v for k, v in asdict(self).items() if k not in self._NO_SAVE}

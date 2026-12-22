@@ -59,7 +59,7 @@ if errorlevel 1 ( echo !!! dependency install failed. & pause & exit /b 1 )
 REM 3) copy the app. Entry point = NoaTTS.exe (top level). Helper bats go
 REM    under scripts\ so users are not confused about which file to run.
 echo [copy] copying app files...
-for %%d in (assets batch conf daemon engine presets ui voice voices) do (
+for %%d in (assets batch conf daemon engine presets script_page ui voice voices) do (
   if exist "%%d" xcopy /e /i /q /y "%%d" "%DIST%\%%d" >nul
 )
 for %%f in (app.py config.py detect_cuda.py download_models.py install_deps.py llm_provider.py noa_launcher.py noa_tts_daemon.py tray.py tts_api_window.py webview_window.py verify_portable.py requirements.txt README.md CHANGELOG.md NoaTTS.exe) do (
