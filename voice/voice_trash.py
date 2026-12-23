@@ -53,7 +53,7 @@ def check_name(name) -> str:
 
 # 配布物に入っている同梱ボイス。config.default.json の有無とは別に、名前でも守る
 # (default.json の置き忘れ・削除で、同梱ボイスが消せてしまうのを防ぐ)。
-BUNDLED_VOICES = frozenset({"noa", "man"})
+BUNDLED_VOICES = frozenset({"noa", "man", "preset_cool", "preset_soft"})
 
 
 def is_protected(voice_dir) -> bool:
