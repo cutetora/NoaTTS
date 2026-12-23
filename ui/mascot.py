@@ -6,7 +6,7 @@ HTML/CSS/JS と、アプリ全体のコンテナCSS。ロジックは持たず�
 """
 from pathlib import Path
 
-from ui.noa_lines import FAQ, SCRIPTS
+from ui.noa_lines import FAQ, SCRIPT_PAGE, SCRIPTS
 
 
 def _mascot_head_html() -> str:
@@ -16,7 +16,7 @@ def _mascot_head_html() -> str:
 #noa-fixed {{
   position: fixed; right: 12px; top: 64px; z-index: 2147483600;
   display: flex; flex-direction: row-reverse; align-items: flex-start;
-  pointer-events: none;
+  pointer-events: none; color-scheme: light;
 }}
 #noa-img {{
   width: 160px; height: auto; pointer-events: auto;
@@ -73,7 +73,7 @@ def _mascot_head_html() -> str:
 #noa-prev {{ background: #b0a0d8; }}
 #noa-close {{ background: #999; }}
 #noa-search {{ display: flex; gap: 5px; margin-bottom: 7px; }}
-#noa-search-input {{ flex: 1; border: 1px solid #c9bdf0; border-radius: 8px;
+#noa-search-input {{ flex: 1; min-width: 0; background: #fff; color: #222; border: 1px solid #c9bdf0; border-radius: 8px;
   padding: 4px 8px; font-size: 12px; }}
 #noa-search-btn {{ cursor: pointer; border: none; background: #7a5fd8; color: #fff;
   border-radius: 8px; padding: 4px 10px; }}
@@ -95,6 +95,12 @@ def _mascot_head_html() -> str:
   cursor: pointer; display: none; pointer-events: auto;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,.35));
 }}
+/* 左側に立つ時 (台本ページで、説明する所が右にある時) */
+#noa-fixed.left {{ right: auto; left: 12px; flex-direction: row; }}
+#noa-fixed.left #noa-bubble {{ margin: 12px 0 0 8px; }}
+#noa-fixed.left #noa-bubble::after {{ right: auto; left: -18px; border-left-color: transparent; border-right-color: #7a5fd8; }}
+#noa-fixed.low {{ top: auto; bottom: 104px; align-items: flex-end; }}
+#noa-fixed.low #noa-bubble::after {{ top: auto; bottom: 40px; }}
 /* チュートリアルの注目マーカー。要素の上に position:fixed で重ねる
    (要素自体は触らないのでGradioのスタイルと干渉しない)。 */
 #noa-marker {{ position: fixed; inset: 0; pointer-events: none; z-index: 99999;
@@ -132,33 +138,42 @@ def _mascot_head_html() -> str:
 """
 
 
-def _mascot_js() -> str:
-    """gr.Blocks(js=) に渡す、ページロード時実行のJS本体。
-    head/HTMLに<script>を埋めると Gradio6 がエスケープして実行されない
-    ため、正式な js= 経由で渡す。"""
+def _mascot_js(page: str = "studio") -> str:
+    """ノアを動かす JS の関数。Voice Studio では gr.Blocks の js= に渡す
+    (head/HTMLに<script>を埋めると Gradio6 がエスケープして実行されないため)。
+    page="script" は台本ページ用で、script_page/server.py が noa.js として返す。"""
     import base64 as _b64
     import json as _json
     from pathlib import Path as _P
     noa_dir = _P(__file__).parent.parent / "assets" / "noa"
     def _b64img(p):
+        if page == "script":  # 台本ページは assets/ をそのまま読める
+            return "assets/" + p.relative_to(noa_dir.parent).as_posix() if p.exists() else ""
         return ("data:image/png;base64," + _b64.b64encode(p.read_bytes()).decode("ascii")) if p.exists() else ""
     faces = {n: _b64img(noa_dir / f"face_{n}.png") for n in ["normal","nikkori","majime","komari","okori","naki","odoroki","tere","doya","jito","doya2"]}
     mouths = {n: _b64img(noa_dir / f"mouth_{n}.png") for n in ["A","I","U","E","O"]}
     fallback = _b64img(_P(__file__).parent.parent / "assets" / "mascot.png")
     point_img = _b64img(noa_dir / "point_here.png")
     # 吹き出しに出す説明画像。トレイの見本だけは、本物のアイコンの絵を使う
-    names = {x["img"] for lines in SCRIPTS.values() for x in lines if x.get("img")}
+    scripts = SCRIPTS
+    if page == "script":
+        scripts = {"script": SCRIPT_PAGE, **{k: SCRIPTS[k] for k in ("settings", "help", "cheer")}}
+    names = {x["img"] for lines in scripts.values() for x in lines if x.get("img")}
     tray = {"tray_active.png": "walk/frame_00.png", "tray_idle.png": "idle.png"}
     bubble_imgs = {n: _b64img(noa_dir.parent / tray[n] if n in tray else noa_dir / n) for n in names}
     bubble_imgs_js = _json.dumps(bubble_imgs, ensure_ascii=False)
     faces_js = _json.dumps(faces, ensure_ascii=False)
     mouths_js = _json.dumps(mouths, ensure_ascii=False)
-    scripts_js = _json.dumps(SCRIPTS, ensure_ascii=False)
+    scripts_js = _json.dumps(scripts, ensure_ascii=False)
     faq_js = _json.dumps(FAQ, ensure_ascii=False)
     search_js = (_P(__file__).parent / "noa_search.js").read_text(encoding="utf-8")
     default_img = faces.get("normal") or fallback
+    usage = {"script": "台本ページ", "settings": "読み上げ設定"} if page == "script" else {
+        "intro": "かんたん紹介", "voiceclone": "ボイスクローン", "voicedesign": "ボイスデザイン", "tuning": "声の調整",
+        "script": "台本", "batch": "セリフ一括生成", "settings": "読み上げ設定"}
+    usage_html = "".join(f'<button data-mode="{k}">{v}</button>' for k, v in usage.items())
     return f"""
-() => {{
+(host) => {{
   const FACES = {faces_js};
   const MOUTHS = {mouths_js};
   const SCRIPTS = {scripts_js};
@@ -167,7 +182,9 @@ def _mascot_js() -> str:
   const TRAY_POINT_IMG = "{point_img}";  // トレイ方向を指す指差し画像
   const DEFAULT_IMG = "{default_img}";
   const TTS_URL = "http://127.0.0.1:7870/say";
-  let mode = "intro", idx = 0, mouthTimer = null;
+  // 台本ページの時だけ、ページの側から {{home, closed, onToggle, leave}} が渡ってくる
+  const PAGE = host && host.home ? host : null, HOME_MODE = PAGE ? "script" : "intro";
+  let mode = HOME_MODE, idx = 0, mouthTimer = null;
   {search_js}
 
   // head に書いた <div> はブラウザが無視するため、JSで body に挿入する。
@@ -184,13 +201,7 @@ def _mascot_js() -> str:
             <button data-mode="cheer">応援</button>
           </div>
           <div id="noa-submenu" style="display:none;">
-            <button data-mode="intro">かんたん紹介</button>
-            <button data-mode="voiceclone">ボイスクローン</button>
-            <button data-mode="voicedesign">ボイスデザイン</button>
-            <button data-mode="tuning">声の調整</button>
-            <button data-mode="script">台本</button>
-            <button data-mode="batch">セリフ一括生成</button>
-            <button data-mode="settings">読み上げ設定</button>
+            {usage_html}
           </div>
           <div id="noa-search" style="display:none;">
             <input id="noa-search-input" type="text" placeholder="例: 声が出ない、速さを変えたい">
@@ -215,8 +226,11 @@ def _mascot_js() -> str:
     while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
   }}
 
-  let noaMuted = false;   // 読み上げ ON/OFF
-  let noaVolume = 1.0;    // 音量 0.0〜1.0
+  // 画面を移っても、声の ON/OFF と音量を引き継ぐ
+  const remember = (k, v) => {{ try {{ localStorage.setItem(k, v); }} catch (e) {{}} }};
+  const recall = k => {{ try {{ return localStorage.getItem(k); }} catch (e) {{ return null; }} }};
+  let noaMuted = recall("noaMuted") === "1";   // 読み上げ ON/OFF
+  let noaVolume = +(recall("noaVolume") ?? 1);    // 音量 0.0〜1.0
   // 隠し演出(消す方法)を一度経たか。経るまでは設定でOFFにできない。
   let noaUnlocked = false;
   try {{ noaUnlocked = localStorage.getItem("noaUnlocked") === "1"; }} catch (e) {{}}
@@ -280,7 +294,8 @@ def _mascot_js() -> str:
     speak(line.t);
     nextBtn.textContent = (i >= list.length - 1) ? "最初から ↺" : "次へ ▶";
     // チュートリアルの操作案内: 対象要素へスクロール+ハイライト、タブは開く
-    highlightTarget(line.click, line.target, line.point);
+    highlightTarget(line.click, line.target, line.point, line.sel);
+    if (!PAGE && mode === "script") try {{ sessionStorage.setItem("noaFollow", "1"); }} catch (e) {{}}
   }}
 
   // 応援は、毎回ちがうセリフから始まるように混ぜる。時間帯が決まっているもの (h) は、その時間だけ
@@ -298,7 +313,9 @@ def _mascot_js() -> str:
     const b = document.getElementById("noa-guide");
     if (!b) return;
     b.style.display = guide ? "" : "none";
-    b.onclick = () => setMode(guide);
+    const here = !guide || SCRIPTS[guide];
+    b.textContent = here ? "▶ 案内を見る" : "▶ ボイス作成の画面で案内を見る";
+    b.onclick = () => here ? setMode(guide) : PAGE.leave("../#noa=" + guide);
   }}
 
   // ハイライトは要素のクラスをいじらず、上に「マーカー(光るリング+指差し)」を
@@ -335,7 +352,10 @@ def _mascot_js() -> str:
     ring.style.height = (r.height + PADY * 2) + "px";
     const hand = _hlMarker.querySelector(".noa-marker-hand");
     // 画像は左向きの指なので、要素の「右側」に置くと指先が要素を指す
-    hand.style.left = (r.right + PADX + 4) + "px";
+    // 画面の右端にある時は、はみ出さない所まで寄せる (小さいボタンは指で隠れるので、枠だけにする)
+    const x = r.right + PADX + 4, max = window.innerWidth - 74;
+    hand.style.left = Math.min(x, max) + "px";
+    hand.style.display = x > max && r.height < 80 ? "none" : "";
     hand.style.top = (r.top + r.height/2 - 35) + "px";
     _hlRaf = requestAnimationFrame(_updateMarker);
   }}
@@ -389,9 +409,16 @@ def _mascot_js() -> str:
 
   // clickLabel = 開くタブ (入れ子なら外側から順に配列で) / pointLabel = 光らせるだけのタブ
   let _hlSeq = 0;
-  async function highlightTarget(clickLabel, targetId, pointLabel) {{
+  async function highlightTarget(clickLabel, targetId, pointLabel, sels) {{
     const me = ++_hlSeq;
     clearHighlight();
+    if (PAGE) {{
+      // sels = 台本ページで光らせる要素。先に見つかった、見えているもの
+      const el = (sels || []).map(q => [...document.querySelectorAll(q)].find(e => e.checkVisibility())).find(Boolean);
+      if (el) {{ el.scrollIntoView({{ block: "nearest" }}); _ensureMarker(); _hlEl = el; _updateMarker(); }}
+      standAside(el);
+      return;
+    }}
     if (pointLabel) {{ scrollAndHighlight(findTabButton(pointLabel)); return; }}
     let last = null;
     for (const label of [].concat(clickLabel || [])) {{
@@ -404,6 +431,23 @@ def _mascot_js() -> str:
       if (me !== _hlSeq) return;  // 待っている間に次のセリフへ進んだ
     }}
     scrollAndHighlight(targetId ? document.getElementById(targetId) : last && last.isConnected ? last : null);
+  }}
+
+  // 台本ページは画面が部品で埋まっているので、説明する所に重ならない隅へ立つ
+  function standAside(el) {{
+    const box = document.getElementById("noa-fixed"), t = el && el.getBoundingClientRect();
+    let best = null;
+    for (const c of ["", "left", "left low", "low"]) {{
+      box.className = c;
+      if (!t) return;
+      const over = [...box.children].reduce((sum, k) => {{
+        const b = k.getBoundingClientRect();
+        return sum + Math.max(0, Math.min(b.right, t.right + 90) - Math.max(b.left, t.left - 8)) * Math.max(0, Math.min(b.bottom, t.bottom + 16) - Math.max(b.top, t.top - 16));
+      }}, 0);
+      if (!best || over < best[0]) best = [over, c];
+      if (!over) return;
+    }}
+    box.className = best[1];
   }}
 
   function setMode(m) {{
@@ -484,7 +528,7 @@ def _mascot_js() -> str:
       // 2) 泣き → セリフ → 砂のように消える (1番目を読み終わってから)
       setTimeout(() => {{
         if (img && FACES["naki"]) img.src = FACES["naki"];
-        const msg = "ふぐっ…わ、わたしがここで消えても、第二、第三のわたしが…。あ、復活させる場合は、設定タブでノア表示をオンにしてくださいねー…";
+        const msg = "ふぐっ…わ、わたしがここで消えても、第二、第三のわたしが…。あ、復活させる場合は、" + (PAGE ? "左上のわたしの顔を押して" : "設定タブでノア表示をオンにして") + "くださいねー…";
         if (t) t.textContent = msg;
         speak(msg);
         // 3) 2番目を読み終わってから、砂のように消える
@@ -497,6 +541,7 @@ def _mascot_js() -> str:
               box.classList.remove("noa-crumbling");
               const r = document.getElementById("noa-reopen");
               if (r) r.style.display = "none";  // 完全にOFF(小さいノアも出さない)
+              if (PAGE) atHome(true);
               // 以降は設定で普通にON/OFFできるよう unlock
               noaUnlocked = true;
               try {{ localStorage.setItem("noaUnlocked", "1"); }} catch (e) {{}}
@@ -544,6 +589,36 @@ def _mascot_js() -> str:
     showHit();
   }}
 
+  // 台本ページ: 「閉じる」で左上の顔 (PAGE.home) に引っこむ。顔を押すと出てくる
+  function atHome(home) {{
+    PAGE.home.classList.toggle("out", !home);
+    PAGE.home.title = home ? "ノアを呼ぶ" : "ノアは外に出ています (押すと戻る)";
+    PAGE.onToggle(home);
+  }}
+  function slide(box, back) {{
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+    const img = document.getElementById("noa-img"), a = img.getBoundingClientRect(), h = PAGE.home.getBoundingClientRect();
+    const small = {{ transform: `translate(${{h.left + h.width / 2 - a.left - a.width / 2}}px, ${{h.top + h.height / 2 - a.top - a.height / 2}}px) scale(${{h.width / a.width}})` }};
+    const frames = [{{ transform: "none" }}, small], fade = [{{ opacity: 1 }}, {{ opacity: 0 }}], o = {{ duration: 320, easing: "ease-in-out", direction: back ? "normal" : "reverse" }};
+    document.getElementById("noa-bubble").animate(fade, {{ ...o, duration: back ? 160 : 320 }});
+    return img.animate(frames, o).finished;
+  }}
+  async function goHome() {{
+    const box = document.getElementById("noa-fixed");
+    clearHighlight(); showTrayPointer(false); _hlSeq++;
+    fetch(TTS_STOP, {{ method: "POST" }}).catch(() => {{}});
+    await slide(box, true);
+    box.style.display = "none";
+    atHome(true);
+  }}
+  function comeOut() {{
+    const box = document.getElementById("noa-fixed");
+    box.style.display = "flex"; box.classList.remove("noa-crumbling");
+    atHome(false);
+    setMode("script");
+    slide(box, false);
+  }}
+
   function init() {{
     if (!document.body) {{ setTimeout(init, 200); return; }}
     injectMascot();  // body にマスコットを挿入
@@ -574,19 +649,21 @@ def _mascot_js() -> str:
       if (mode === "search") {{ searchStep(-1); return; }}  // 検索結果を前へ
       const n = linesOf(mode).length; idx = (idx - 1 + n) % n; show(idx);
     }};
-    closeBtn.onclick = () => {{ box.style.display = "none"; reopen.style.display = "block"; highlightTarget(); showTrayPointer(false); }};
+    closeBtn.onclick = PAGE ? goHome : () => {{ box.style.display = "none"; reopen.style.display = "block"; highlightTarget(); showTrayPointer(false); fetch(TTS_STOP, {{ method: "POST" }}).catch(() => {{}}); }};
     // 読み上げ ON/OFF トグル
     const muteBtn = document.getElementById("noa-mute");
+    const drawMute = () => {{ muteBtn.textContent = noaMuted ? "🔇" : "🔊"; muteBtn.classList.toggle("off", noaMuted); }};
+    drawMute();
     if (muteBtn) muteBtn.onclick = () => {{
       noaMuted = !noaMuted;
-      muteBtn.textContent = noaMuted ? "🔇" : "🔊";
-      muteBtn.classList.toggle("off", noaMuted);
+      drawMute(); remember("noaMuted", noaMuted ? "1" : "0");
       // OFFにした瞬間、再生中の読み上げも止める(フラグだけでは鳴り続けるため)
       if (noaMuted) fetch(TTS_STOP, {{ method: "POST" }}).catch(() => {{}});
     }};
     // 音量スライダー
     const volSlider = document.getElementById("noa-vol");
-    if (volSlider) volSlider.oninput = () => {{ noaVolume = volSlider.value / 100; }};
+    volSlider.value = noaVolume * 100;
+    volSlider.oninput = () => {{ noaVolume = volSlider.value / 100; remember("noaVolume", noaVolume); }};
     // 検索ボタン / Enter
     const searchBtn = document.getElementById("noa-search-btn");
     const searchInput = document.getElementById("noa-search-input");
@@ -594,6 +671,16 @@ def _mascot_js() -> str:
       const run = () => doSearch(searchInput.value);
       searchBtn.onclick = run;
       searchInput.onkeydown = (e) => {{ if (e.key === "Enter" && !e.isComposing) run(); }};
+    }}
+    if (PAGE) {{
+      // 押したボタンに焦点が残ると、台本ページのキー操作 (スペースで聞く など) が効かなくなる
+      box.addEventListener("click", e => {{ const b = e.target.closest("button"); if (b && e.detail) b.blur(); }});
+      PAGE.home.onclick = () => box.style.display === "none" ? comeOut() : goHome();
+      // Voice Studio の「台本」の案内から来た時は、閉じてあっても出てくる
+      let follow = null;
+      try {{ follow = sessionStorage.getItem("noaFollow"); sessionStorage.removeItem("noaFollow"); }} catch (e) {{}}
+      if (PAGE.closed && !follow) box.style.display = "none"; else comeOut();
+      return;
     }}
     // 設定タブの「ノアを表示する」チェックボックスを監視。
     // 未unlock時のOFFは、クリックをcaptureで横取りして阻止(Gradioに届く前)。
@@ -629,7 +716,10 @@ def _mascot_js() -> str:
     }}
     watchVisibleToggle();
     reopen.onclick = () => {{ reopen.style.display = "none"; box.style.display = "flex"; setMode("intro"); }};
-    setMode("intro");
+    // 台本ページから「ボイス作成の画面で案内を見る」で来た時は、その案内から始める
+    const from = SCRIPTS[(location.hash.match(/^#noa=(\\w+)$/) || [])[1]] && location.hash.slice(5);
+    if (from) history.replaceState(null, "", location.pathname + location.search);
+    setMode(from || "intro");
   }}
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", init);

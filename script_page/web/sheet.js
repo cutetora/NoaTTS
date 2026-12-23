@@ -55,7 +55,7 @@ export function createSheet(app) {
     rows = app.visible(); no = new Map(app.S.lines.map((l, i) => [l.id, i]));
     const seen = new Map(); dup = new Set();
     for (const l of app.S.lines) { const f = app.safeName(app.nameOf(l, no.get(l.id))), o = seen.get(f); if (o) { dup.add(o); dup.add(l.id); } else seen.set(f, l.id); }
-    const h = rows.map(rowHTML); if (app.canAdd()) h.push(ghost()); if (!h.length) h.push('<p class="empty">ここに当てはまる行はないよ。</p>');
+    const h = rows.map(rowHTML); if (app.canAdd()) h.push(ghost()); if (!h.length) h.push('<p class="empty">ここに当てはまる行はないよ。</p>'); if (!app.S.lines.length) h.push(`<div class="empty">${app.starter()}</div>`);
     // 変わった行だけ入れ替える (1000 行でも 1 文字の直しが重くならない)
     const diff = h.length === drawn.length ? h.flatMap((x, i) => x === drawn[i] ? [] : i) : null;
     if (diff && diff.length < 60) for (const i of diff) body.children[i].outerHTML = h[i]; else body.innerHTML = h.join('');
@@ -154,6 +154,16 @@ export function createSheet(app) {
     return out;
   }
   function headOf(cs) { const m = {}; cs.forEach((c, i) => { for (const k in HEAD) if (!(k in m) && HEAD[k].test(c.trim())) { m[k] = i; break; } }); return 'text' in m && Object.keys(m).length > 1 ? m : null; }
+  // 「台本」の画面から、行ごと写す・貼る。表の形でなければ null
+  const textOf = ls => ls.map(l => COLS.map(c => quote(c.k === 'file' ? l.file : val(l, c.k))).join('\t')).join('\r\n');
+  function addRows(src, at) {
+    const t = parse(src).filter(x => x.some(v => v.trim())), w = Math.max(0, ...t.map(x => x.length)), head = t[0] && headOf(t[0]), id = w === 8 && t.every(x => /^\d*$/.test(x[0].trim())); let last = '';
+    const form = head || (w === COLS.length ? Object.fromEntries(COLS.map((c, i) => [c.k, i])) : w === 7 || id ? Object.fromEntries(Object.entries(FORM).map(([k, i]) => [k, i + (id ? 1 : 0)])) : null); if (!form) return null;
+    return (head ? t.slice(1) : t).map((x, i) => {
+      const g = k => k in form ? (x[form[k]] ?? '').trim() : ''; last = g('char') || last; const l = app.newLine(at + i, { char: last || app.NARR });
+      for (const k of ['file', 'text', 'kana', 'star']) put(l, k, g(k)); put(l, 'style', [g('emo'), g('style')].filter(Boolean).join('、')); return l;
+    });
+  }
   function paste(src) {
     const t = parse(src), R = range(), w = Math.max(...t.map(x => x.length)), head = headOf(t[0]), had = app.S.lines.length; if (!src.trim()) return;
     const id = w === 8 && t.every(x => /^\d*$/.test(x[0].trim())), form = head || (R.c1 === 0 && (w === 7 || id) ? Object.fromEntries(Object.entries(FORM).map(([k, i]) => [k, i + (id ? 1 : 0)])) : null);
@@ -194,6 +204,7 @@ export function createSheet(app) {
       if (mode === 'type' && arrow && !sh && !ctl) { close(true); tabFrom = null; go(a.r + arrow[0], a.c + arrow[1]); return done(); }
       return;
     }
+    if (e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) return;   // ブラウザの「戻る・進む」
     const p = sh ? b : a, end = rows.length - 1;
     if (k === 'Escape' && $('#pop').matches(':popover-open')) return;
     if (k === 'ArrowDown' && e.altKey) open('edit', val(rows[a.r], COLS[a.c].k));
@@ -277,7 +288,7 @@ export function createSheet(app) {
   setCols(); new ResizeObserver(() => box.clientWidth && place()).observe(box);
 
   return {
-    draw, drawRow, focus, key, commit: () => close(true), editText() { go(a.r, TEXT); open('edit', val(rows[a.r], 'text')); },
+    draw, drawRow, focus, key, textOf, addRows, commit: () => close(true), editText() { go(a.r, TEXT); open('edit', val(rows[a.r], 'text')); },
     at(id, reset) { const i = rows.findIndex(l => l.id === id); if (i < 0 && id != null && app.S.lines.length) return app.select(id, [id]); if (reset) a = { r: 0, c: TEXT }; shown = ''; go(Math.max(0, i), a.c); },   // 絞り込みで隠れている行なら、マスは動かさない
     resync() { shown = ''; keep(); const ls = lines(); app.select(rows[a.r]?.id ?? null, ls.map(l => l.id), true); },
     show(id) { if (!mode) body.children[rows.findIndex(l => l.id === id)]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },

@@ -19,6 +19,7 @@ from starlette.routing import Mount, Route
 
 from config import BASE_DIR
 from engine.engine_control import cfg, get_engine
+from ui import mascot
 from . import synth as sy
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -120,6 +121,13 @@ def take(req: Request) -> Response:
     return _file(sy.take_path(req.path_params["key"]), FOREVER)
 
 
+def noa(req: Request) -> Response:
+    """ノアの案内。中身は Voice Studio と同じ ui/mascot.py"""
+    if req.url.path.endswith(".css"):
+        return Response(re.sub(r"</?style>", "", mascot._mascot_head_html()), media_type="text/css", headers=NO_STORE)
+    return Response("export default " + mascot._mascot_js("script").strip() + ";", media_type="text/javascript", headers=NO_STORE)
+
+
 def web(req: Request) -> Response:
     rel = req.path_params["path"] or "index.html"
     base, headers = (ASSETS, FOREVER) if rel.startswith("assets/") else (WEB, NO_STORE)
@@ -173,6 +181,8 @@ page = Starlette(routes=[
     Route("/api/parse", _api(lambda name, raw: {"rows": parse_table(name, raw)}, "raw"), methods=["POST"]),
     Route("/api/export", _api(export, "json"), methods=["POST"]),
     Route("/take/{key}.wav", _api(take)),
+    Route("/noa.js", _api(noa)),
+    Route("/noa.css", _api(noa)),
     Route("/{path:path}", _api(web)),
 ])
 

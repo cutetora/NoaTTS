@@ -1,6 +1,8 @@
 """台本ページの API を確かめる。GPU・daemon は要らない (エンジンとボイスカードを偽物に差し替える)。"""
 import io
+import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -19,6 +21,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import script_page  # noqa: E402
 from engine.remote_v5_engine import DaemonUnavailable  # noqa: E402
 from script_page import server, synth  # noqa: E402
+from voice import voice_trash  # noqa: E402
 from voice.voice_manager import VoiceConfig, VoiceManager  # noqa: E402
 
 res = []
@@ -69,7 +72,7 @@ def parse(name, raw):
 
 check("画面が出る (/script からも)", "台本 — NoaTTS" in c.get("/script").text)
 check("ほかのページは Gradio のまま", c.get("/other").text == "gradio")
-check("部品とノアの絵", all(c.get("/script/" + p).status_code == 200 for p in ("app.js", "sheet.js", "app.css", "look.css", "assets/noa_icon.png")))
+check("部品とノアの絵", all(c.get("/script/" + p).status_code == 200 for p in ("app.js", "sheet.js", "samples.js", "app.css", "look.css", "assets/noa_icon.png")))
 check("フォルダの外は出さない", all(c.get("/script/" + p).status_code == 404 for p in (
     "..%2fserver.py", "%2e%2e/server.py", "assets/..%2f..%2fconf/settings.json", "take/..%2fstate.wav")))
 check("ほかのサイトからは断る", post("state", {}, headers={"Origin": "http://evil.example"}).status_code == 403
@@ -115,6 +118,14 @@ pd.DataFrame([{"役": "リコ", "セリフ": "やあ"}]).to_excel(book, index=Fa
 check("Excel", parse("a.xlsx", book.getvalue())[0]["text"] == "やあ")
 sample = Path(__file__).resolve().parents[1] / "sample_script.csv"
 check("同梱の見本", len(parse("s.csv", sample.read_bytes())) > 0)
+
+src = (script_page.server.WEB / "samples.js").read_text(encoding="utf-8")
+labels = {t["label"] for g in json.loads((script_page.server.WEB / "palette.json").read_text(encoding="utf-8")) for t in g["chips"]}
+unknown = {w for body in re.findall(r"src: `(.*?)`", src, re.S) for w in re.findall(r"（(.*?)）", body)} - labels
+root = script_page.server.WEB.parents[1]
+bundled = set(re.findall(r"= \['(\w+)', /", src))
+check("見本の声は全部同梱で、消せない", bundled == voice_trash.BUNDLED_VOICES and all((root / "voices" / v / "config.default.json").is_file() and (root / "voices" / v / "sample.wav").is_file() for v in bundled), bundled)
+check("人数ごとの見本は 1〜4 人で、話し方は全部ボタンにある", re.findall(r"n: (\d)", src) == list("1234") and not unknown, unknown)
 
 e = post("export", {"title": "../灯台:夜", "files": [{"file": "a/b", "take": r["id"]}], "table": [["ID"], [1]]}).json()
 check("書き出し先は output の中", Path(e["dir"]).parent == tmp / "out" and sf.info(str(Path(e["dir"]) / "ab.wav")).frames > 0 and (Path(e["dir"]) / "台本.csv").is_file(), e)

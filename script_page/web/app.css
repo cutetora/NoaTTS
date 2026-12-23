@@ -19,6 +19,7 @@ button *{pointer-events:none}
 /* 上の帯 */
 .top{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 .top img{margin:-3px 0}
+#noa-home{flex:none;border-radius:50%;transition:opacity .2s,scale .15s}#noa-home:hover{scale:1.12}#noa-home.out{opacity:.35}
 .title{font-size:18px;font-weight:600;border:0;background:none;padding:4px 8px;margin-left:-4px;border-radius:7px;field-sizing:content;min-width:5em;max-width:34vw}
 .title:hover{background:var(--raise)}
 .count{color:var(--muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -89,7 +90,10 @@ button.tag:hover{background:var(--rose);color:#fff;text-decoration:line-through}
 .mark:hover{background:var(--veil)}.mark[aria-pressed=true]{color:var(--warn)}
 .star{color:var(--gold);margin-right:5px;display:inline-block;vertical-align:-1px}
 .edit{width:100%;border:0;border-radius:7px;background:var(--bg);padding:0 8px;margin:0 -8px;font:inherit;resize:none;field-sizing:content;display:block;outline:2px solid var(--sky)}
-.empty{padding:48px 24px;color:var(--muted);text-align:center}
+.empty{padding:48px 24px;color:var(--muted);text-align:center}.empty p+p{margin-top:18px}
+.starts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}.starts b{margin-right:8px;color:var(--ink)}
+.exs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;color:var(--muted)}
+.acts .ic{padding:0 8px;display:grid;place-items:center}.ic path{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .addrow{margin:6px 0 0 46px;height:34px;padding:0 12px;border-radius:8px;color:var(--muted)}.addrow:hover{background:var(--panel);color:var(--ink)}
 
 /* 表。.gr は位置決めの基準にしない (マスの位置を .gwrap から測るため) */
@@ -233,7 +237,7 @@ dialog h2{font-size:18px;margin-bottom:4px}dialog>p{color:var(--muted);margin-bo
 kbd{font:13px var(--ui);color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:112px;translate:-50% 12px;background:var(--toast);border:1px solid var(--edge2);border-radius:10px;padding:9px 16px;opacity:0;pointer-events:none;transition:.18s;max-width:calc(100vw - 32px)}
 .toast.show{opacity:1;translate:-50% 0}
-@media(max-width:1180px){.count,#undo{display:none}.row{grid-template-columns:22px 18px 5.4em minmax(0,1fr) 32px 118px;--px:11}}
+@media(max-width:1180px){.count{display:none}.acts{gap:4px}.acts button{padding:0 8px}.row{grid-template-columns:22px 18px 5.4em minmax(0,1fr) 32px 118px;--px:11}}
 @media(max-width:940px){body{overflow:auto;height:auto}.work{grid-template-columns:minmax(0,1fr)}.cast{border:0}.cast ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 12px}
   .side{border:0;border-top:1px solid var(--line)}.dock{position:sticky;bottom:0;z-index:2;gap:10px;padding:10px}.acts{overflow:auto}.rows,.sheet .grid{max-height:60vh}.sheet .work{grid-template:auto/minmax(0,1fr)}.sheet .side{grid-area:5/1}}
 @media(max-width:620px){.top{flex-wrap:wrap}.title{max-width:none;flex:1}.acts{width:100%}.row{grid-template-columns:24px minmax(0,1fr) 40px;gap:0 6px}.no,.cell{display:none}.who{padding:0;line-height:32px}.say{grid-column:2/3}.play{grid-column:3;grid-row:1/3;height:44px;width:40px}

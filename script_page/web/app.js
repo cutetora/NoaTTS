@@ -1,5 +1,6 @@
 // 台本ページ。状態 S を書き換える → 描き直す → 自動保存、の一方向だけ。見せ方は「台本」(このファイル) と「表」(sheet.js) の 2 つで、データは同じ。
 import { createSheet } from './sheet.js';
+import { SAMPLES, castOf } from './samples.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const icon = (d, w = 14, x = '') => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true"><path d="${d}" ${x}/></svg>`;
@@ -93,12 +94,13 @@ const todo = l => speakable(l) && !takeOf(l);
 const past = [], next = [];
 const snap = () => JSON.stringify({ title: S.title, lines: S.lines, cast: S.cast });
 function mut(fn, quiet) { const b = snap(); fn(); if (snap() !== b) { past.push(b); next.length = 0; if (past.length > 200) past.shift(); } if (!quiet) draw(); save(); }
-function travel(from, to, msg) { const b = from.pop(); if (!b) return; to.push(snap()); Object.assign(S, JSON.parse(b)); if (!sheetOn() && !byId(cur)) pickLine(S.lines[0]?.id); draw(); save(); toast(msg); }
+function travel(from, to, msg) { const b = from.pop(); if (!b) return toast(from === past ? 'これより前には戻せないよ' : 'やり直せるものはないよ'); to.push(snap()); Object.assign(S, JSON.parse(b)); if (!sheetOn() && !byId(cur)) pickLine(S.lines[0]?.id); draw(); save(); toast(msg); }
 const undo = () => travel(past, next, '元に戻した'), redo = () => travel(next, past, 'やり直した');
-let saveT = 0, saving = Promise.resolve();
+let saveT = 0, saving = Promise.resolve(), saved = true;
 // 前の保存が終わってから次を送る。S.rev (保存の番号) が古いまま送ると、サーバーに断られるため
-const flush = () => { if (saveT) { clearTimeout(saveT); saveT = 0; saving = saving.then(() => api('/api/state', S)).then(r => { S.rev = r.rev; }, e => toast(e.message === 'Failed to fetch' ? '保存できませんでした。Voice Studio が止まっているかも' : e.message)); } return saving; };
+const flush = () => { if (saveT) { clearTimeout(saveT); saveT = 0; saving = saving.then(() => api('/api/state', S)).then(r => { S.rev = r.rev; saved = true; }, e => { saved = false; toast(e.message === 'Failed to fetch' ? '保存できませんでした。Voice Studio が止まっているかも' : e.message); }); } return saving; };
 const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 400); };
+const saveNow = async () => { settle(); save(); await flush(); if (saved) toast('保存した。ふだんは自動で保存しているよ'); };
 addEventListener('beforeunload', e => { if (saveT) flush(); if (busy || jobs.length) e.preventDefault(); });
 
 /* ── 作る ── 1 本ずつ順番に。daemon の側も 1 本ずつしか作れない */
@@ -286,10 +288,11 @@ function rowHTML(l) {
   <div class="cell">${t || old || b ? `<div class="wave${t ? '' : old ? ' old' : ''}${b ? ' busy' : ''}" ${t ? `data-w="${t.id}"` : ''}>${t || old ? wave(t || old, sec * px) : ''}</div>` : ''}<span class="sec${t ? (t.warn ? ' warn' : '') : ' todo'}">${st}</span></div></li>`;
 }
 function drawRow(id) { if (wait()) return; if (sheetOn()) return sheet.drawRow(id); const e = $(`.row[data-id="${id}"]`), l = byId(id); if (e && l && editing !== id) e.outerHTML = rowHTML(l); }
+const starter = () => `<p>「貼り付けて作る」に台本を貼るか、ファイルを開いてね。</p><p>はじめてなら、声の入った見本をどうぞ。</p><div class="starts">${SAMPLES.map((s, i) => `<button class="pill" data-sample="${i}"><b>${s.n} 人</b>${esc(s.name)}</button>`).join('')}</div>`;
 function drawRows() {
   if (sheetOn()) { sheet.draw(); return sheet.resync(); }
   const v = visible();
-  $('#rows').innerHTML = (v.map(rowHTML).join('') || `<li class="empty">${S.lines.length ? 'ここに当てはまる行はないよ。' : '「貼り付けて作る」に台本を貼るか、ファイルを開いてね。'}</li>`) + (filter === 'all' && !find ? '<li><button class="addrow">行を足す</button></li>' : '');
+  $('#rows').innerHTML = (v.map(rowHTML).join('') || `<li class="empty">${S.lines.length ? 'ここに当てはまる行はないよ。' : starter()}</li>`) + (filter === 'all' && !find ? '<li><button class="addrow">行を足す</button></li>' : '');
   measurePx();
 }
 function drawTabs() {
@@ -298,7 +301,7 @@ function drawTabs() {
   $('#tabs').innerHTML = [['all', 'すべて'], ['todo', 'まだの行'], ['flag', '直す'], ['star', '採用候補']].map(([k, t]) => `<button role="tab" data-f="${k}" aria-selected="${filter === k}">${t}<b>${n[k]}</b></button>`).join('');
   const sec = S.lines.reduce((a, l) => a + (takeOf(l)?.sec || 0), 0);
   $('#count').textContent = `${S.lines.length} 行・${S.cast.length} 役・できた分 ${Math.floor(sec / 60) ? Math.floor(sec / 60) + ' 分 ' : ''}${Math.round(sec % 60)} 秒　自動で保存`;
-  $('#undo').disabled = !past.length;
+  $('#undo').disabled = !past.length; $('#redo').disabled = !next.length; $('#clear').disabled = !S.lines.length && !S.cast.length;
 }
 function drawCast() {
   if (wait()) return;
@@ -394,17 +397,28 @@ const nameOf = (l, i = S.lines.indexOf(l)) => l.file || `${String(i + 1).padStar
 const safeName = s => s.replace(/[^\p{L}\p{N}_-]/gu, '');   // server.py の書き出しと同じ絞り方
 function newLine(at, like) { const l = { id: S.n++, char: like?.char || NARR, text: '', kana: '', file: '', style: [], off: [], star: false, flag: false }; S.lines.splice(at, 0, l); addRole(l.char); return l; }
 const tidy = () => { S.cast = S.cast.filter(r => r.voice || S.lines.some(x => x.char === r.name)); };
-function load(rows, title) {
+function load(rows, title, voices = {}) {
+  halt(); clearTimeout(autoT); jobs.length = 0; batch = null;   // 前の台本の残りは作らない
   mut(() => {
     S.title = title; S.cast = [];
     S.lines = rows.map(r => { const l = { id: S.n++, char: r.char || NARR, text: r.text, kana: r.kana || '', style: toTags(r.emo || '', r.style || ''), off: [], star: !!r.star, flag: false, file: r.file || '' }; return l; });
-    for (const l of S.lines) addRole(l.char);
+    for (const l of S.lines) { const r = addRole(l.char); r.voice = voices[r.name] || r.voice; }
     cur = S.lines[0]?.id ?? null; sel = new Set(cur ? [cur] : []); filter = 'all'; find = ''; $('#find').value = '';
   });
   if (sheetOn()) sheet.at(cur, true);
-  toast(`${rows.length ? `${rows.length} 行を読み込んだ` : '白紙にした'}。前の台本には「元に戻す」で戻れる`);
+  toast(`${rows.length ? `${rows.length} 行を読み込んだ` : '台本を空にした'}。前の台本には「元に戻す」で戻れる`);
 }
 function addRole(n) { if (role(n)) return role(n); const used = S.cast.map(r => r.color), r = { name: n, voice: VOICES.some(v => v.name === S.known[n]) ? S.known[n] : '', style: [], color: n === NARR ? '#c9bfd6' : COLORS.find(c => !used.includes(c)) || COLORS[S.cast.length % 8] }; S.cast.push(r); return r; }
+
+// 今の台本が消える前に確かめる。空なら聞かない
+function sure(title, yes, go) {
+  if (!S.lines.length) return go();
+  dlg(`<h2>${esc(title)}</h2><p>今の台本「${esc(S.title)}」の ${S.lines.length} 行が画面から消える。すぐなら「元に戻す」（Ctrl+Z）で戻せるけど、このページを閉じると戻せない。残したい時は、先に「書き出す」を。</p><div class="foot"><p></p><button class="pill" data-close>やめる</button><button class="make" id="yes">${esc(yes)}</button></div>`);
+  $('#yes').onclick = () => { $('#dlg').close(); go(); }; $('#yes').focus();
+}
+const clearAll = () => sure('台本をクリアする', 'クリアする', () => load([], '新しい台本'));
+const sampleTitle = s => `見本（${s.n} 人）${s.name}`;
+const loadSample = s => sure(`${s.n} 人の見本を入れる`, '見本を入れる', () => { load(parseText(s.src), sampleTitle(s), castOf(s, VOICES)); toast(S.cast.every(r => r.voice) ? '見本を入れた。声は「配役」で替えられるよ' : '見本を入れた。「配役」で、足りない声を選んでね'); });
 
 const EX = `リコ（不安そうに）「ごめんください……だれか、いませんか？」
 灯台守「こんな晩に客とはな。」
@@ -413,15 +427,16 @@ const EX = `リコ（不安そうに）「ごめんください……だれか�
 リコ：ランプが、しゃべった……！`;
 function pasteDlg() {
   dlg(`<h2>貼り付けて作る</h2><p>「名前「セリフ」」「名前：セリフ」のどちらでも。名前のない文はナレーション、（）の中は話し方になる（セリフの途中に書けば、そこから変わる）。</p>
+  <div class="exs"><span>見本を入れる</span>${SAMPLES.map((s, i) => `<button class="pill" data-ex="${i}" title="${esc(s.name)}">${s.n} 人</button>`).join('')}</div>
   <div class="two"><textarea id="src" aria-label="台本の文章" placeholder="${esc(EX)}"></textarea><div id="pv" aria-live="polite"></div></div>
-  <div class="foot"><p id="pn"></p><button class="pill" id="blank">白紙から始める</button><button class="pill" id="ex">例を入れる</button><button class="pill" data-close>やめる</button><button class="make" id="ok" disabled>台本にする</button></div>`);
+  <div class="foot"><p id="pn"></p><button class="pill" id="blank">白紙から始める</button><button class="pill" data-close>やめる</button><button class="make" id="ok" disabled>台本にする</button></div>`);
   const src = $('#src'), up = () => {
     const r = parseText(src.value), cs = [...new Set(r.map(x => x.char))];
     $('#pv').innerHTML = r.map(x => { const i = cs.indexOf(x.char); return `<div class="pv" style="--c:${tone(x.char === NARR ? '#c9bfd6' : COLORS[i % 8])}"><b>${esc(x.char)}</b><span>${toTags(x.style).map(t => `<span class="tag">${esc(label(t))}</span>`).join('')}${inline(x.text)}</span></div>`; }).join('');
     $('#pn').textContent = r.length ? `${r.length} 行・${cs.length} 役` : ''; $('#ok').disabled = !r.length;
   };
-  src.oninput = up; src.focus(); $('#ex').onclick = () => { src.value = EX; up(); }; $('#blank').onclick = () => { load([], '新しい台本'); $('#dlg').close(); };
-  $('#ok').onclick = () => { load(parseText(src.value), '貼り付けた台本'); $('#dlg').close(); };
+  src.oninput = up; src.focus(); let ex = null; $('.exs').onclick = e => { const b = e.target.closest('[data-ex]'); if (b) { ex = SAMPLES[b.dataset.ex]; src.value = ex.src; up(); src.focus(); } }; $('#blank').onclick = () => { load([], '新しい台本'); $('#dlg').close(); };
+  $('#ok').onclick = () => { load(parseText(src.value), ex?.src === src.value ? sampleTitle(ex) : '貼り付けた台本', ex ? castOf(ex, VOICES) : {}); $('#dlg').close(); };
 }
 async function exportAll() {
   const ls = S.lines.filter(takeOf); if (!ls.length) return toast('まだ音声がないよ');
@@ -484,10 +499,16 @@ function edit(l, i, j = i) {
 }
 function insert() { const i = S.lines.findIndex(l => l.id === cur); let l; mut(() => { l = newLine(i + 1, S.lines[i]); }); pickLine(l.id); edit(l); }
 function remove() { const ids = new Set(sel), i = S.lines.findIndex(l => ids.has(l.id)); mut(() => { S.lines = S.lines.filter(l => !ids.has(l.id)); }, true); const l = S.lines[Math.min(i, S.lines.length - 1)]; cur = l?.id ?? null; sel = new Set(cur ? [cur] : []); draw(); toast(`${ids.size} 行を消した。Ctrl+Z で戻せる`); }
+// 選んだ行を写す・貼る。形は表の画面 (Excel) と同じなので、行き来できる
+const chosen = () => S.lines.filter(l => sel.has(l.id)), after = () => S.lines.findLastIndex(l => sel.has(l.id)) + 1;
+function putRows(make) { let ls = []; mut(() => { ls = make(after()); tidy(); }, true); if (!ls.length) { draw(); return 0; } filter = 'all'; find = $('#find').value = ''; cur = anchor = ls[0].id; sel = new Set(ls.map(l => l.id)); target = 'line'; mark = null; draw(); $(`.row[data-id="${ls.at(-1).id}"]`)?.scrollIntoView({ block: 'nearest' }); return ls.length; }
+function double() { const src = chosen(); if (src.length) toast(`${putRows(at => src.map((s, i) => Object.assign(newLine(at + i, s), { text: s.text, kana: s.kana, style: [...s.style], off: [...s.off || []], star: s.star })))} 行を複製した`); }
+function pasteRows(src) { const n = putRows(at => sheet.addRows(src, at) || parseText(src).map((r, i) => Object.assign(newLine(at + i, r), { text: r.text, style: toTags(r.style) }))); toast(n ? `${n} 行を貼った` : '貼れる文章がないよ'); }
 function move(d) { const i = S.lines.findIndex(l => l.id === cur), j = i + d; if (j < 0 || j >= S.lines.length) return; mut(() => { [S.lines[i], S.lines[j]] = [S.lines[j], S.lines[i]]; }); $(`.row[data-id="${cur}"]`)?.scrollIntoView({ block: 'nearest' }); }
-const KEYS = [['スペース', '聞く・止める（まだなら作る）'], ['Shift + スペース', 'ここから通し再生'], ['↑ ↓', '行を移る（Shift でまとめて選ぶ）'], ['1 〜 9', '最近使った話し方を付け外し'], ['R', '録り直す（Shift で 3 本）'], ['← →', '前後のテイクに替える'], ['セリフの文字をなぞる', 'そこだけ話し方を変える（カーソルを置くだけなら、そこから先）'], ['F', '直す印（通し再生中もそのまま）'], ['S', '採用候補の星'], ['Enter', 'セリフを直す'], ['Insert', '下に行を足す'], ['Alt + ↑ ↓', '行を入れ替える'], ['Delete', '行を消す'], ['Ctrl + Enter', '残りをまとめて作る'], ['Ctrl + Z / Y', '元に戻す・やり直す'], ['Ctrl + E', '表に切り替える']];
-const SHEET_KEYS = [['↑ ↓ ← →', 'マスを移る（Shift で範囲を広げる、Ctrl で端まで）'], ['文字を打つ', '書き直す'], ['F2、ダブルクリック', '今の文字を残して直す'], ['セリフで（ を打つ', 'そこから先の話し方を選ぶ'], ['Enter / Tab', '決めて下へ / 右へ'], ['Esc', '直すのをやめる'], ['Ctrl + C / X / V', 'コピー・切り取り・貼り付け（Excel とそのまま行き来できる）'], ['Ctrl + D', '一番上のマスを下へ写す'], ['右下の■を引く', '引いた所まで写す（ダブルクリックで一番下まで）'], ['打って Ctrl + Enter', '選んだマス全部に同じものを入れる'], ['Delete', '中身を消す（行番号で選んだ時は行ごと）'], ['Insert、右クリック', '行を足す・複製する・消す'], ['F9', '選んだ行を聞く・止める'], ['Ctrl + Z / Y', '元に戻す・やり直す'], ['Ctrl + E', '台本に切り替える']];
-const helpDlg = () => dlg(`<h2>キー操作</h2><p>${sheetOn() ? '表の画面のキー。Excel と同じものはそのまま使える。' : '文字を打っている間は効かない。日本語入力がオンのままでも使える。'}</p><div class="keys">${(sheetOn() ? SHEET_KEYS : KEYS).map(([k, t]) => `<div><kbd>${k}</kbd><span>${t}</span></div>`).join('')}</div><div class="foot"><p></p><button class="make" data-close>閉じる</button></div>`);
+const COMMON = [['Ctrl + Z', '元に戻す'], ['Ctrl + Y、Ctrl + Shift + Z', 'やり直す'], ['Ctrl + F', 'セリフを探す'], ['Ctrl + O', 'ファイルを開く'], ['Ctrl + S', '今すぐ保存（ふだんは自動）'], ['Alt + ← →', '前のページへ戻る・進む']];
+const KEYS = [['スペース', '聞く・止める（まだなら作る）'], ['Shift + スペース', 'ここから通し再生'], ['↑ ↓', '行を移る（Shift でまとめて選ぶ）'], ['1 〜 9', '最近使った話し方を付け外し'], ['R', '録り直す（Shift で 3 本）'], ['← →', '前後のテイクに替える'], ['セリフの文字をなぞる', 'そこだけ話し方を変える（カーソルを置くだけなら、そこから先）'], ['F', '直す印（通し再生中もそのまま）'], ['S', '採用候補の星'], ['Enter', 'セリフを直す'], ['Insert', '下に行を足す'], ['Ctrl + C / X / V', '行をコピー・切り取り・貼り付け（台本の文章や Excel の行も貼れる）'], ['Ctrl + D', '行を複製する'], ['Alt + ↑ ↓', '行を入れ替える'], ['Delete', '行を消す'], ['Ctrl + Enter', '残りをまとめて作る'], ['Home / End', '最初・最後の行へ（PageUp / PageDown で 1 画面ずつ）'], ['Ctrl + E', '表に切り替える'], ...COMMON];
+const SHEET_KEYS = [['↑ ↓ ← →', 'マスを移る（Shift で範囲を広げる、Ctrl で端まで）'], ['文字を打つ', '書き直す'], ['F2、ダブルクリック', '今の文字を残して直す'], ['セリフで（ を打つ', 'そこから先の話し方を選ぶ'], ['Enter / Tab', '決めて下へ / 右へ'], ['Esc', '直すのをやめる'], ['Ctrl + C / X / V', 'コピー・切り取り・貼り付け（Excel とそのまま行き来できる）'], ['Ctrl + D', '一番上のマスを下へ写す'], ['右下の■を引く', '引いた所まで写す（ダブルクリックで一番下まで）'], ['打って Ctrl + Enter', '選んだマス全部に同じものを入れる'], ['Delete', '中身を消す（行番号で選んだ時は行ごと）'], ['Insert、右クリック', '行を足す・複製する・消す'], ['F9', '選んだ行を聞く・止める'], ['Ctrl + E', '台本に切り替える'], ...COMMON];
+const helpDlg = () => dlg(`<h2>キー操作</h2><p>${sheetOn() ? '表の画面のキー。Excel と同じものはそのまま使える。' : '文字を打っている間は、文字を直すキーとして働く。日本語入力がオンのままでも使える。'}</p><div class="keys">${(sheetOn() ? SHEET_KEYS : KEYS).map(([k, t]) => `<div><kbd>${k}</kbd><span>${t}</span></div>`).join('')}</div><div class="foot"><p></p><button class="make" data-close>閉じる</button></div>`);
 
 /* ── 操作を受ける ── */
 document.addEventListener('click', e => {
@@ -529,27 +550,49 @@ $('#tabs').onclick = e => { const f = e.target.closest('[data-f]')?.dataset.f; i
 $('#find').oninput = e => { find = e.target.value.trim(); drawRows(); drawDock(); }; $('#find').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) back(); };
 $('#title').onchange = e => mut(() => { S.title = e.target.value.trim() || '新しい台本'; });
 $('#view').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) setView(v); }; $('#pop').addEventListener('toggle', e => e.newState === 'closed' && refocus());
-$('#undo').onclick = undo; $('#studio').onclick = async () => { await flush(); location.href = '../'; }; $('#paste').onclick = pasteDlg; $('#export').onclick = exportAll; $('#help').onclick = helpDlg; $('#make').onclick = makeAll; $('#run').onclick = () => on || run ? halt() : toggleRun();
+$('#undo').onclick = undo; $('#redo').onclick = redo; $('#clear').onclick = clearAll;
+$('#samples').onclick = e => { const b = e.currentTarget.getBoundingClientRect(); menu(b.left, b.bottom + 6, SAMPLES.map(s => [`${s.n} 人　${s.name}`, '', () => loadSample(s)])); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-sample]'); if (b) loadSample(SAMPLES[b.dataset.sample]); });
+ $('#studio').onclick = async () => { await flush(); location.href = '../'; }; $('#paste').onclick = pasteDlg; $('#export').onclick = exportAll; $('#help').onclick = helpDlg; $('#make').onclick = makeAll; $('#run').onclick = () => on || run ? halt() : toggleRun();
 $('#open').onclick = () => $('#file').click();
 const openFile = async f => { try { const r = await api('/api/parse', f, { 'X-Name': encodeURIComponent(f.name) }); load(r.rows, f.name.replace(/\.[^.]+$/, '')); } catch (x) { toast(x.message); } };
 $('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); };
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
 $('#line').onclick = e => { const x = e.offsetX, s = segs.find(q => x >= q[0] - 2 && x <= q[0] + q[1] + 2); if (s) runFrom(byId(s[2])); };
 new ResizeObserver(() => { const o = px; measurePx(); if (o !== px) drawRows(); drawStrip(); }).observe($('#strip'));
+// どこにいても効くキー。文字を打っている欄の Ctrl+Z / Y だけは、その欄の文字を戻すのでブラウザに任せる
+let typed = null; document.addEventListener('input', e => { typed = e.target; }, true); for (const ev of ['focusin', 'change']) document.addEventListener(ev, () => { typed = null; }, true);
+const settle = () => { if (sheetOn()) sheet.commit(); if (document.activeElement.matches('.edit,#title,#read input')) document.activeElement.blur(); };   // 書きかけを決める
+document.addEventListener('keydown', e => {
+  const c = e.code, t = e.target; if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || !/^Key[SOFZY]$/.test(c)) return;
+  const text = t.matches('input,textarea'), hist = c === 'KeyZ' || c === 'KeyY'; if (hist && (!text || t.matches('#cell,.edit') || t === typed)) return;
+  e.preventDefault(); e.stopPropagation(); if (c === 'KeyS') return saveNow(); if ($('#dlg').open) return;
+  $('#pop').hidePopover();
+  if (hist) c === 'KeyY' || e.shiftKey ? redo() : undo(); else { settle(); if (c === 'KeyO') $('#file').click(); else { $('#find').focus(); $('#find').select(); } }
+}, true);
+for (const ev of ['copy', 'cut', 'paste']) document.addEventListener(ev, e => {
+  if (sheetOn() || $('#dlg').open || e.target.closest?.('input,textarea,.pop,#noa-fixed') || ev !== 'paste' && (!sel.size || String(getSelection()))) return;
+  e.preventDefault(); if (ev === 'paste') return pasteRows(e.clipboardData.getData('text/plain'));
+  const n = chosen().length; e.clipboardData.setData('text/plain', sheet.textOf(chosen())); ev === 'cut' ? remove() : toast(`${n} 行をコピーした`);
+});
 document.addEventListener('keydown', e => {
   if (e.target.matches('input,textarea') || $('#dlg').open) return;
   const c = e.code, ctl = e.ctrlKey || e.metaKey; let did = true;
   if (e.target.matches('button') && (c === 'Space' || c === 'Enter')) return;
   if (sheetOn()) { if (c !== 'Tab') { sheet.focus(); sheet.key(e); } return; }
   if (ctl && c === 'KeyZ') e.shiftKey ? redo() : undo(); else if (ctl && c === 'KeyY') redo(); else if (ctl && c === 'KeyE') setView('sheet'); else if (ctl && c === 'Enter') makeAll(); else if (ctl && c === 'KeyA') { sel = new Set(visible().map(l => l.id)); target = 'line'; mark = null; draw(); }
+  else if (ctl && c === 'KeyD') double();
+  else if (c === 'Home' || c === 'End') step(c === 'Home' ? -Infinity : Infinity, e.shiftKey);
   else if (ctl) did = false;
+  else if (c === 'PageUp' || c === 'PageDown') step((c === 'PageUp' ? -1 : 1) * Math.max(1, Math.floor($('#rows').clientHeight / ($('.row')?.offsetHeight || 40)) - 1), e.shiftKey);
   else if (c === 'Space') e.shiftKey ? toggleRun() : run ? halt() : now() && toggle(now());
   else if (c === 'ArrowDown' || c === 'ArrowUp') { const d = c === 'ArrowDown' ? 1 : -1; e.altKey ? move(d) : step(d, e.shiftKey); }
+  else if (e.altKey) did = false;   // Alt+← → はブラウザの「戻る・進む」
   else if (c === 'ArrowLeft' || c === 'ArrowRight') { const l = now(), a = takes(l).filter(t => t.voice === roleOf(l).voice), i = a.indexOf(takeOf(l)), t = a[i < 0 ? a.length - 1 : i + (c === 'ArrowRight' ? 1 : -1)]; if (t) choose(l, t); }
   else if (/^(Digit|Numpad)[1-9]$/.test(c)) { const t = S.recent[+c.at(-1) - 1]; if (t) tag(t); }
   else if (c === 'KeyR') retake(e.shiftKey ? 3 : 1); else if (c === 'KeyF') mut(() => { const ls = picked(), v = !ls.every(l => l.flag); ls.forEach(l => l.flag = v); });
   else if (c === 'KeyS') mut(() => { const ls = picked(), v = !ls.every(l => l.star); ls.forEach(l => l.star = v); });
-  else if (c === 'Enter') edit(now()); else if (c === 'Insert') insert(); else if (c === 'Delete') remove(); else if (c === 'Slash') $('#find').focus(); else if (c === 'Escape') { halt(); pickLine(cur); } else did = false;
+  else if (c === 'Enter' || c === 'F2') edit(now()); else if (c === 'Insert') insert(); else if (c === 'Delete') remove(); else if (c === 'Slash') $('#find').focus(); else if (c === 'Escape') { halt(); pickLine(cur); } else did = false;
   if (did) e.preventDefault();
 });
 const checkDaemon = async () => { if (busy) return; const d = await api('/api/daemon').catch(() => ({ ok: false })); if (d.ok !== DAEMON.ok) { DAEMON = d; drawDock(); } };
@@ -557,5 +600,7 @@ setInterval(checkDaemon, 4000); checkDaemon();
 
 cur = S.cur && byId(S.cur) ? S.cur : S.lines[0]?.id ?? null; sel = new Set(cur ? [cur] : []);
 S.lines.forEach((l, i) => { addRole(l.char); if (l.file === nameOf({ ...l, file: '' }, i)) l.file = ''; });   // 前の版は自動の名前も書き込んでいた
-sheet = createSheet({ tone, $, $$, esc, I, NARR, get S() { return S; }, visible, canAdd: () => filter === 'all' && !find, eff, label, chips, toTags, bare, spoken, inline, pointAt, forget, opened: v => { wrote = v; }, roleOf, addRole, takeOf, todo, status, nameOf, safeName, newLine, tidy, mut, undo, redo, select, toggle, halt, retake, remove, makeAll, makeSome, voicePop, rolePop, menu, toast, leave: () => setView('script') });
+sheet = createSheet({ tone, $, $$, esc, I, NARR, get S() { return S; }, visible, canAdd: () => filter === 'all' && !find, eff, label, chips, toTags, bare, spoken, inline, pointAt, forget, opened: v => { wrote = v; }, roleOf, addRole, takeOf, todo, status, nameOf, safeName, newLine, tidy, mut, undo, redo, select, toggle, halt, retake, remove, makeAll, makeSome, voicePop, rolePop, menu, toast, starter, leave: () => setView('script') });
 setLook(S.look === 'c' ? 'c' : 'a'); showView(); draw(); if (sheetOn()) sheet.at(cur);
+// ノアの案内。閉じたかどうかは見た目と同じく台本のデータにも残す (pywebview の窓は localStorage が消えるため)
+import('./noa.js').then(m => m.default({ home: $('#noa-home'), closed: !!S.noaHome, onToggle: v => { if (!!S.noaHome !== v) { S.noaHome = v; save(); } }, leave: async url => { await flush(); location.href = url; } })).catch(e => console.warn('ノアの案内を出せません', e));

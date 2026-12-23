@@ -16,7 +16,7 @@ sys.path.insert(0, str(_ROOT))
 
 from engine import style_palette
 from ui import mascot
-from ui.noa_lines import FAQ, SCRIPTS
+from ui.noa_lines import FAQ, SCRIPT_PAGE, SCRIPTS
 
 ng = 0
 
@@ -33,7 +33,7 @@ UI = [_ROOT / "app.py", _ROOT / "tray.py", _ROOT / "tts_api_window.py", _ROOT / 
 src = "\n".join(p.read_text(encoding="utf-8") for p in UI if p.exists())
 FOLDERS = {"voices", "output", "logs", "conf"}   # 画面ではなくフォルダの名前
 
-steps = [(f"{k}[{i}]", s) for k, v in SCRIPTS.items() for i, s in enumerate(v)]
+steps = [(f"{k}[{i}]", s) for k, v in {**SCRIPTS, "台本ページ": SCRIPT_PAGE}.items() for i, s in enumerate(v)]
 texts = [(n, s["t"]) for n, s in steps] + [(f"FAQ「{x['q']}」", x["q"] + x["a"]) for x in FAQ]
 
 # ── 1. 書いてあるものが実在するか ──
@@ -54,6 +54,13 @@ ok("案内のボタンと台本がそろっている", set(SCRIPTS) <= modes and
 ok("Q&A から始める案内が全部ある", not (d := [x["q"] for x in FAQ if x.get("g") and x["g"] not in SCRIPTS]), d)
 ok("Q&A の質問が重なっていない", len({x["q"] for x in FAQ}) == len(FAQ))
 ok("いつでも出せる応援が 15 本以上ある", sum(not s.get("h") for s in SCRIPTS["cheer"]) >= 15)
+web = "\n".join((_ROOT / "script_page/web" / f).read_text(encoding="utf-8") for f in ("index.html", "app.js", "sheet.js"))
+has = lambda q: all(re.search(rf'id="{x[1:]}"' if x[0] == "#" else rf'class="[^"]*\b{x[1:]}\b', web) for x in re.findall(r"[#.][\w-]+", q))
+ok("台本ページで光らせる場所が全部ある", not (d := [(n, q) for n, s in steps for q in s.get("sel", []) if not has(q)]), d)
+page_js = mascot._mascot_js("script")
+page_modes = set(re.findall(r'data-mode="(\w+)"', page_js))
+ok("台本ページの案内のボタンと台本がそろっている", page_modes - {"help"} == set(json.loads(re.search(r"const SCRIPTS = (\{.*?\});\n", page_js).group(1))) - {"help"}, page_modes)
+ok("台本ページには画像を埋め込まない", "base64" not in page_js and len(page_js) < 200_000, len(page_js))
 ok("使えない話を案内しない", not (d := [n for n, t in texts if re.search(r"トレイアイコン設定|絵文字ボタン|v3で", t)]), d)
 
 # ── 2. 検索・読み上げ・話し方のボタン (node) ──
@@ -70,7 +77,8 @@ else:
         "似てない": "似ない", "シード": "シードって何", "声が毎回変わる": "声が変わる", "api": "ほかのアプリから", "起動しない": "起動しない",
         "更新したい": "新しいバージョン", "辞書": "読み辞書", "トレイがない": "トレイのアイコンが見つからない", "オフライン": "ネットがなくても",
         "ノアの声を変える": "ノアの声", "ノアを小さく": "ノアを小さく", "ゲームしながら": "ゲームや画像生成", "イントネーション": "イントネーション",
-        "台本を貼り付け": "台本", "キャラごとに声": "台本", "ボイスデザイン": "お手本の音声がない", "笑い声": "笑い声"}
+        "台本を貼り付け": "台本", "キャラごとに声": "台本", "ボイスデザイン": "お手本の音声がない", "笑い声": "笑い声",
+        "サンプル台本": "見本の台本", "台本をクリア": "台本を全部消したい", "操作の取り消し": "まちがえた操作", "やり直したい": "まちがえた操作"}
     BYE = {"ノアを消す": 1, "お前を消す方法": 1, "ノア 削除": 1, "声を消したい": 0, "アプリを削除": 0, "NoaTTSを削除": 0, "noaの声を消したい": 0, "消す": 0}
     ask_js = (_ROOT / "ui/noa_search.js").read_text(encoding="utf-8") + "\nconst window = globalThis, document = {getElementById: () => null};\n" \
         + style_palette.js() + "\n" + re.search(r"const YOMI = .*?const spoken = .*?;\n", js, re.S).group(0) + f"""
