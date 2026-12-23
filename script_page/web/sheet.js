@@ -43,8 +43,8 @@ export function createSheet(app) {
   /* ── 描く ── */
   function rowHTML(l, i) {
     const r = app.roleOf(l), st = app.status(l), tags = app.eff(l).map(t => `<span class="tag${l.style.includes(t) ? '' : ' role-tag'}">${esc(app.label(t))}</span>`).join(''), f = val(l, 'file'), d = dup.has(l.id);
-    return `<div class="gr${st.playing ? ' playing' : ''}" role="row" data-id="${l.id}" style="--c:${app.tone(r.color)}"><div class="gn${l.flag ? ' flag' : ''}"${l.flag ? ' title="直す印"' : ''}>${no.get(l.id) + 1}</div>
-      <div class="gs"><button class="play" tabindex="-1" aria-label="${st.playing ? '止める' : '聞く'}" title="${st.has ? '聞く' : '作って聞く'} (F9)">${st.playing ? I.stop : I.play}</button><span class="sec${st.has ? st.warn ? ' warn' : '' : ' todo'}${st.busy ? ' busy' : ''}">${st.text}</span>${st.take ? `<i class="pbar" data-w="${st.take}"></i>` : ''}</div>
+    return `<div class="gr${st.playing ? ' playing' : ''}" role="row" data-id="${l.id}" style="--c:${app.tone(r.color)}"><div class="gn${app.flagged(l) ? ' flag' : ''}"${app.flagged(l) ? ' title="直す印"' : ''}>${no.get(l.id) + 1}</div>
+      <div class="gs"><button class="play" tabindex="-1" aria-label="${st.playing ? '止める' : '聞く'}" title="${st.has ? '聞く' : '作って聞く'} (F9)">${st.playing ? I.stop : I.play}</button><span class="sec${st.has ? st.warn ? ' warn' : '' : ' todo'}${st.busy ? ' busy' : ''}"${st.heard ? ` title="聞き取り：${esc(st.heard)}"` : ''}>${st.text}</span>${st.take ? `<i class="pbar" data-w="${st.take}"></i>` : ''}</div>
       <div class="gc char"><span>${esc(l.char)}</span><button class="gd" tabindex="-1" title="役を選ぶ" aria-label="役を選ぶ">${I.down}</button><button class="gv${r.voice ? '' : ' none'}" tabindex="-1" title="${esc(l.char)}の声を選ぶ">${esc(r.voice || '声を選ぶ')}</button></div>
       <div class="gc file${l.file ? '' : ' auto'}${d ? ' dup' : ''}" title="${d ? '同じ名前がほかの行にもある。書き出す時に番号を足して分ける' : l.file ? esc(f) : '番号とセリフから自動で付く名前'}">${esc(f)}</div>
       <div class="gc text">${app.inline(l.text, l)}</div><div class="gc kana" title="${esc(l.kana)}">${esc(l.kana)}</div><div class="gc style" title="${esc(val(l, 'style'))}">${tags}</div>
@@ -268,7 +268,7 @@ export function createSheet(app) {
     if (!byKey) { const p = hit(x, y), num = e.target.closest('.gn'); if (p.r < R.r1 || p.r > R.r2 || !num && !e.target.closest('.gs') && (p.c < R.c1 || p.c > R.c2)) num && p.r < rows.length ? selectRows(p.r, p.r) : go(p.r, p.c); }
     const ls = lines(), add = app.canAdd(), n = ls.length > 1 ? `選んだ ${ls.length} 行` : 'この行', left = ls.filter(app.todo).length;
     app.menu(x, y, [
-      ls.length === 1 && ['聞く', 'F9', () => app.toggle(ls[0])], left > 0 && ls.length > 1 && [`まだの ${left} 行を作る`, '', () => app.makeSome(ls)], ls.length > 0 && ['録り直す', '', () => app.retake(1)], ls.length > 0 && [ls.every(l => l.flag) ? '直す印を外す' : '直す印を付ける', '', () => app.mut(() => { const v = !ls.every(l => l.flag); ls.forEach(l => l.flag = v); })], null,
+      ls.length === 1 && ['聞く', 'F9', () => app.toggle(ls[0])], left > 0 && ls.length > 1 && [`まだの ${left} 行を作る`, '', () => app.makeSome(ls.filter(app.todo))], ls.length > 0 && ['録り直す', '', () => app.retake(1)], ls.length > 0 && [ls.every(app.flagged) ? '直す印を外す' : '直す印を付ける', '', () => app.mut(() => app.setFlag(ls, !ls.every(app.flagged)))], null,
       add && ['上に行を足す', '', () => insert(false)], add && ['下に行を足す', 'Insert', () => insert(true)], add && ls.length > 0 && [`${n}を複製`, '', () => insert(true, true)], ls.length > 0 && [`${n}を消す`, '', drop], null,
       ['上のマスを写す', 'Ctrl+D', down], ls.some(l => l.file) && ['ファイル名を自動に戻す', '', () => app.mut(() => ls.forEach(l => l.file = ''))],
     ].filter(x => x !== false));

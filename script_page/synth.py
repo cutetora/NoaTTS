@@ -14,6 +14,7 @@ from engine.audio_utils import adjust_speed, check_audio_duration, trim_interior
 from engine.engine_control import cfg, get_engine, mark_generating, vm
 from engine.remote_v5_engine import DaemonUnavailable
 from engine.text_utils import normalize_tts_text
+from . import listen
 
 TAKES = Path(cfg.script_dir) / "takes"
 _write_lock = threading.Lock()
@@ -137,7 +138,6 @@ def synth(o: dict) -> dict:
         _generating(-1)
     sr = made[0][1]
     wav = join([w for w, _ in made], gaps, sr) if gaps else made[0][0]
-    # 後処理は一括生成 (batch.generation.generate_row_audio) と同じ順
     wav = trim_silence(wav, sr)
     if pause > 0:
         wav = trim_interior_pauses(wav, sr, pause)
@@ -154,3 +154,16 @@ def synth(o: dict) -> dict:
             _touched.add(name)
             vm.touch_voice(name)
     return {**meta, "cached": False}
+
+
+def check(o: dict) -> dict:
+    """テイクを聞き取って、セリフと比べる。ng = 大きく違う時の短い言葉 (合っていれば "")"""
+    p = take_path(str(o.get("take") or ""))
+    if not p.is_file():
+        raise FileNotFoundError(p.name)
+    _generating(1)
+    try:
+        heard = listen.hear(p)
+    finally:
+        _generating(-1)
+    return dict(heard=heard, ng=listen.differs(heard, *map(str, o.get("texts") or [])))

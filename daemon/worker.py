@@ -471,7 +471,7 @@ class TTSWorker:
         sentences = _split_sentences(text)
         print(f"[daemon] {len(sentences)} 文", flush=True)
 
-        # 読み上げの使い捨てWAVは tmp_say/ へ(一括生成の output/ とは分離)。
+        # 読み上げの使い捨てWAVは tmp_say/ へ(台本の書き出し先 output/ とは分離)。
         # daemon起動時に掃除されるので増え続けない。
         TMP_SAY_DIR.mkdir(exist_ok=True)
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")

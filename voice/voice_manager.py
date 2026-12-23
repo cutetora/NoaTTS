@@ -12,7 +12,7 @@ class VoiceConfig:
     name: str
     voice_type: str  # "custom", "design", "clone"
     language: str = "Japanese"
-    # Character attribute (used as top-priority instruct in batch generation)
+    # キャラ属性。台本ページで声を選ぶ一覧に出す
     attribute: str = ""
     # CustomVoice (v1 の Qwen3。v5 では使わない)
     speaker: str = ""
@@ -25,7 +25,7 @@ class VoiceConfig:
     clone_temperature: float = -1.0  # v1 のエンジン用。v5 では使わない
     clone_prompt_path: str = ""  # v1 のエンジンの prompt キャッシュ。v5 では読まない
     # 既定の感情・話し方 (v5 の Style caption)。
-    # 空なら無し。デーモン読み上げ・バッチ生成でこの声の基底トーンとして使う。
+    # 空なら無し。デーモン読み上げ・台本でこの声の基底トーンとして使う。
     default_caption: str = ""
     # 話速 (生成後のtime_stretch倍率: 1.0=等倍, 1.2=20%速く, 0.9=10%遅く)
     speed: float = 1.0

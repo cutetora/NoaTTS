@@ -30,7 +30,7 @@ const sheetOn = () => S.view === 'sheet';
 const boot = await api('/api/boot');
 VOICES = boot.voices; PAL = boot.palette;
 for (const c of PAL) for (const t of c.chips) CHIP[t.id] = { ...t, cat: c.order };
-S = Object.assign({ title: '新しい台本', lines: [], cast: [], takes: {}, recent: [], known: {}, auto: true, ms: 800, n: 1, view: 'script' }, boot.state);
+S = Object.assign({ title: '新しい台本', lines: [], cast: [], takes: {}, recent: [], known: {}, auto: true, check: false, ms: 800, n: 1, view: 'script' }, boot.state);
 
 /* ── 話し方 ── tag は ボタンの id か、自分で書いた言葉 ("c:" で始まる) */
 const label = t => t.startsWith('c:') ? t.slice(2) : CHIP[t]?.label ?? t;
@@ -90,6 +90,12 @@ const byId = id => S.lines.find(l => l.id === id);
 const now = () => blank ? null : byId(cur) || S.lines[0];
 const speakable = l => !!roleOf(l).voice && !!spoken(reading(l));
 const todo = l => speakable(l) && !takeOf(l);
+// 聞き取り。t.heard = 聞こえた言葉 (まだなら undefined) / t.ng = セリフと大きく違う時の短い言葉 / t.fine = 人が聞いて「これでいい」とした
+const bad = t => t && !t.fine && t.ng || '', flagged = l => !!(l.flag || bad(takeOf(l)));
+const waiting = l => todo(l) || S.check && speakable(l) && takeOf(l).heard === undefined;
+const setFlag = (ls, v) => ls.forEach(l => { l.flag = v; const t = takeOf(l); if (!v && t?.ng) t.fine = true; });
+const plain = s => s.replace(/[^\p{L}\p{N}]|ー/gu, '').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt() - 96));
+const heardOf = t => t?.heard !== undefined && (bad(t) || S.check && plain(t.heard) !== plain(spoken(t.raw ?? t.text))) ? t.heard || '（何も聞こえない）' : '';
 
 /* ── 元に戻す ── テイクは消さないので S.takes は対象外 */
 const past = [], next = [];
@@ -105,40 +111,63 @@ const saveNow = async () => { settle(); save(); await flush(); if (saved) toast(
 addEventListener('beforeunload', e => { if (saveT) flush(); if (busy || jobs.length) e.preventDefault(); });
 
 /* ── 作る ── 1 本ずつ順番に。daemon の側も 1 本ずつしか作れない */
-const jobs = []; let busy = null, batch = null;
-function make(l, { seed = -1, first = false } = {}) {
+const jobs = []; let busy = null, batch = null, ears = false;   // ears = 聞き取りの準備ができている
+function make(l, { seed = -1, first = false, check = false } = {}) {
   const s = sig(l), has = seed < 0 && (jobs.find(j => j.sig === s && j.id === l.id && j.seed < 0) || (busy?.sig === s && busy.id === l.id && busy));
-  if (has) { if (first && jobs.includes(has)) { jobs.splice(jobs.indexOf(has), 1); jobs.unshift(has); } return has.done; }
-  const j = { id: l.id, sig: s, seed, voice: roleOf(l).voice, text: reading(l), tags: eff(l), parts: parts(l), more: { ...(l.kana && { raw: l.text }), ...(cues(l.text + l.kana).length && { steps: parts(l).map(p => p.tags) }) } };
+  if (has) { has.check ||= check; if (first && jobs.includes(has)) { jobs.splice(jobs.indexOf(has), 1); jobs.unshift(has); } return has.done; }
+  const j = { id: l.id, sig: s, seed, check, voice: roleOf(l).voice, text: reading(l), tags: eff(l), parts: parts(l), more: { ...(l.kana && { raw: l.text }), ...(cues(l.text + l.kana).length && { steps: parts(l).map(p => p.tags) }) } };
   j.done = new Promise((ok, ng) => { j.ok = ok; j.ng = ng; }); j.done.catch(() => {});
   first ? jobs.unshift(j) : jobs.push(j); work(); return j.done;
+}
+const reroll = () => Math.floor(Math.random() * 2 ** 31);
+async function record(j, seed) {
+  const ps = j.parts.map(p => ({ text: p.text, style: sentence(p.tags) })), r = await api('/api/synth', { voice: j.voice, seed, ...(ps.length > 1 ? { parts: ps } : ps[0]) });
+  if (!r.cached) S.ms = Math.round(S.ms * .8 + r.ms * .2);
+  const l = byId(j.id), t = { id: r.id, sig: j.sig, sec: r.sec, peaks: r.peaks, warn: r.warn, seed: r.seed, voice: j.voice, text: j.text, tags: j.tags, ...j.more };
+  if (l) { const a = takes(l), i = a.findIndex(x => x.id === t.id && x.sig === t.sig); if (i >= 0) { const { heard, ng, fine } = a.splice(i, 1)[0]; Object.assign(t, { heard, ng, fine }); } a.push(t); if (sig(l) === j.sig) { l.pick = t.id; l.flag = false; } }
+  return t;
+}
+// 聞き取って、セリフと違えば seed を変えて 3 本目まで作り直す。前からある音声 (j.take) は選んだものかもしれないので、印を付けるだけ
+async function verify(j, t) {
+  const first = t, alive = () => { const l = byId(j.id); return l && sig(l) === j.sig && l; };
+  for (let n = 1; alive(); n++) {
+    j.checking = true; drawRow(j.id); drawDock();
+    try { if (t.heard === undefined) Object.assign(t, await api('/api/check', { take: t.id, texts: [spoken(t.raw ?? t.text), spoken(t.text)] })); ears = true; }
+    catch (e) { S.check = false; for (const k of jobs.splice(0)) if (!k.take) { k.check = false; jobs.push(k); } return toast(`聞き取りチェックを切った。${e.message}`); }
+    if (!t.ng || j.take || !batch) return;
+    if (n === 3) { const l = alive(); if (l) l.pick = first.id; return; }   // 3 本とも違うなら、ほかの行と同じ seed の 1 本目に戻す
+    j.checking = false; drawRow(j.id); t = await record(j, reroll());
+  }
 }
 async function work() {
   if (busy) return;
   while ((busy = jobs.shift())) {
     const j = busy; drawRow(j.id); drawDock();
     try {
-      const ps = j.parts.map(p => ({ text: p.text, style: sentence(p.tags) })), r = await api('/api/synth', { voice: j.voice, seed: j.seed, ...(ps.length > 1 ? { parts: ps } : ps[0]) });
-      if (!r.cached) S.ms = Math.round(S.ms * .8 + r.ms * .2);
-      const l = byId(j.id), t = { id: r.id, sig: j.sig, sec: r.sec, peaks: r.peaks, warn: r.warn, seed: r.seed, voice: j.voice, text: j.text, tags: j.tags, ...j.more };
-      if (l) { const a = takes(l), i = a.findIndex(x => x.id === t.id && x.sig === t.sig); if (i >= 0) a.splice(i, 1); a.push(t); if (sig(l) === j.sig) { l.pick = t.id; l.flag = false; } }
+      const t = j.take || await record(j, j.seed); DAEMON.ok = true; j.ok(t);   // 聞くのを待たせないよう、確かめる前に渡す
+      if (j.check) await verify(j, t);
       if (batch) batch.done++;
-      DAEMON.ok = true; j.ok(t);
     } catch (e) { j.ng(e); toast(e.message); if (/繋がりません/.test(e.message)) { DAEMON.ok = false; jobs.splice(0).forEach(k => k.ng(e)); batch = null; } }
-    busy = null; drawRow(j.id); if (j.id === cur) drawSide(); drawTabs(); drawDock(); save();
+    busy = null; drawRow(j.id); if (j.id === cur) drawSide(); drawTabs(); drawCast(); drawDock(); save();
   }
-  if (batch && !jobs.length) { batch = null; drawDock(); }
+  if (!batch || jobs.length) return;
+  const n = batch.check && S.check ? batch.ls.filter(l => bad(takeOf(l))).length : null; batch = null; drawDock();
+  if (n !== null) toast(n ? `セリフと違うかもしれない行が ${n} 行。上の「直す」で見られるよ` : '聞き取った中に、セリフと大きく違う行はなかった');
 }
 const ready = l => { const t = takeOf(l); return t ? Promise.resolve(t) : make(l, { first: true }); };
-function makeSome(ls) { ls = ls.filter(todo); if (!ls.length || batch) return; batch = { all: ls.length, done: 0 }; ls.forEach(l => make(l)); drawDock(); }
+function makeSome(ls) {
+  ls = ls.filter(waiting); if (!ls.length || batch) return; batch = { all: ls.length, done: 0, ls, check: S.check };
+  for (const l of ls) if (todo(l)) make(l, { check: S.check }); else jobs.push({ id: l.id, sig: sig(l), take: takeOf(l), check: true, ok() { }, ng() { } });
+  work(); drawDock();
+}
 function makeAll() {
   if (batch) { jobs.length = 0; batch = null; return drawDock(); }
-  const ls = scope().filter(todo); if (!ls.length) return exportAll();
+  const ls = scope().filter(waiting); if (!ls.length) return exportAll();
   makeSome(ls);
 }
 async function retake(n = 1) {
   const ls = picked().filter(speakable); if (!ls.length) return;
-  let first; for (const l of ls) for (let i = 0; i < n; i++) { const p = make(l, { seed: Math.floor(Math.random() * 2 ** 31), first: ls.length === 1 && n === 1 }); if (l.id === cur && !first) first = p; }
+  let first; for (const l of ls) for (let i = 0; i < n; i++) { const p = make(l, { seed: reroll(), first: ls.length === 1 && n === 1 }); if (l.id === cur && !first) first = p; }
   try { await first; const l = now(); if (n === 1 && l && l.id === cur) play(l); } catch { }
 }
 
@@ -164,13 +193,13 @@ function toggleRun() { if (run) return halt(); let l = now() || S.lines[0]; if (
 au.onended = () => {
   const l = byId(on?.id); const was = run; stopAudio(); if (!was || !l) return; run = true;
   const next = S.lines.slice(S.lines.indexOf(l) + 1).find(speakable);
-  if (!next) { run = false; const n = S.lines.filter(x => x.flag).length; toast(n ? `最後まで聞いた。直す印は ${n} 行` : '最後まで聞いた'); return drawDock(); }
+  if (!next) { run = false; const n = S.lines.filter(flagged).length; toast(n ? `最後まで聞いた。直す印は ${n} 行` : '最後まで聞いた'); return drawDock(); }
   drawDock(); runT = setTimeout(() => run && runFrom(next), 350);
 };
 function tick() { if (!on) return; const p = Math.min(1, au.currentTime / on.sec); const v = (p * 100).toFixed(1) + '%'; $$(`[data-w="${on.take}"]`).forEach(e => e.style.setProperty('--p', v)); drawStrip(p); requestAnimationFrame(tick); }
 
 /* ── 選ぶ ── */
-const match = l => (!find || (l.text + l.char).includes(find)) && ({ all: 1, todo: !takeOf(l), flag: l.flag, star: l.star })[filter];
+const match = l => (!find || (l.text + l.char).includes(find)) && ({ all: 1, todo: !takeOf(l), flag: flagged(l), star: l.star })[filter];
 const visible = () => S.lines.filter(match);
 const scope = () => filter === 'all' && !find ? S.lines : visible();
 const picked = () => aim() === 'role' ? [now()] : S.lines.filter(l => sel.has(l.id));
@@ -277,16 +306,16 @@ function wave(t, w, h = 32) {
   return s('') + s('on');
 }
 const guess = l => Math.max(.8, spoken(reading(l)).length * .13 + .3);
-function status(l) { const t = takeOf(l), b = busy?.id === l.id || jobs.some(j => j.id === l.id); return { t, busy: b, playing: on?.id === l.id, has: !!t, warn: !!t?.warn, take: t?.id, text: b ? '作成中' : t ? (t.warn || t.sec.toFixed(1) + '秒') : !roleOf(l).voice ? '声なし' : takes(l).length ? '変更あり' : '未作成' }; }
+function status(l) { const t = takeOf(l), b = busy?.id === l.id || jobs.some(j => j.id === l.id); return { t, busy: b, playing: on?.id === l.id, has: !!t, warn: !!(bad(t) || t?.warn), heard: heardOf(t), take: t?.id, text: b ? busy?.id === l.id && busy.checking ? '確かめ中' : '作成中' : t ? (bad(t) || t.warn || t.sec.toFixed(1) + '秒') : !roleOf(l).voice ? '声なし' : takes(l).length ? '変更あり' : '未作成' }; }
 function rowHTML(l) {
-  const r = roleOf(l), { t, busy: b, playing: pl, text: st } = status(l), old = !t && takes(l).at(-1), sec = t?.sec ?? old?.sec ?? guess(l);
+  const r = roleOf(l), { t, busy: b, playing: pl, text: st, warn, heard } = status(l), old = !t && takes(l).at(-1), sec = t?.sec ?? old?.sec ?? guess(l);
   const tags = eff(l).map(x => l.style.includes(x) ? `<button class="tag" data-t="${esc(x)}" title="押すと外れる">${esc(label(x))}</button>` : `<span class="tag role-tag" title="役の設定">${esc(label(x))}</span>`).join('');
-  const kana = l.kana ? `<i>（読み：${esc(l.kana)}）</i>` : '';
+  const kana = l.kana ? `<i>（読み：${esc(l.kana)}）</i>` : '', said = heard ? `<div class="heard${bad(t) ? ' warn' : ''}" title="Whisper が聞き取った言葉">聞き取り：${esc(heard)}</div>` : '';
   return `<li class="row${l.id === cur ? ' cur' : ''}${pl ? ' playing' : ''}${t ? '' : ' todo'}" data-id="${l.id}" style="--c:${tone(r.color)};--sec:${sec}" role="option" aria-selected="${sel.has(l.id)}">
-  <button class="mark" aria-pressed="${!!l.flag}" title="直す印 (F)" aria-label="直す印">${I.flag}</button><span class="no">${S.lines.indexOf(l) + 1}</span><button class="who" title="役を変える">${esc(l.char)}</button>
-  <div class="say">${tags}${l.star ? `<span class="star" title="採用候補">${I.star}</span>` : ''}<span class="txt">${inline(l.text, l, true) || '<i>（空の行）</i>'}</span>${kana}</div>
+  <button class="mark" aria-pressed="${flagged(l)}" title="直す印 (F)" aria-label="直す印">${I.flag}</button><span class="no">${S.lines.indexOf(l) + 1}</span><button class="who" title="役を変える">${esc(l.char)}</button>
+  <div class="say">${tags}${l.star ? `<span class="star" title="採用候補">${I.star}</span>` : ''}<span class="txt">${inline(l.text, l, true) || '<i>（空の行）</i>'}</span>${kana}${said}</div>
   <button class="play" aria-label="${pl ? '止める' : '聞く'}" title="${t ? '聞く' : '作って聞く'} (スペース)">${pl ? I.stop : I.play}</button>
-  <div class="cell">${t || old || b ? `<div class="wave${t ? '' : old ? ' old' : ''}${b ? ' busy' : ''}" ${t ? `data-w="${t.id}"` : ''}>${t || old ? wave(t || old, sec * px) : ''}</div>` : ''}<span class="sec${t ? (t.warn ? ' warn' : '') : ' todo'}">${st}</span></div></li>`;
+  <div class="cell">${t || old || b ? `<div class="wave${t ? '' : old ? ' old' : ''}${b ? ' busy' : ''}" ${t ? `data-w="${t.id}"` : ''}>${t || old ? wave(t || old, sec * px) : ''}</div>` : ''}<span class="sec${t ? (warn ? ' warn' : '') : ' todo'}">${st}</span></div></li>`;
 }
 function drawRow(id) { if (wait()) return; if (sheetOn()) return sheet.drawRow(id); const e = $(`.row[data-id="${id}"]`), l = byId(id); if (e && l && editing !== id) e.outerHTML = rowHTML(l); }
 const starter = () => `<p>「貼り付けて作る」に台本を貼るか、ファイルを開いてね。</p><p>はじめてなら、声の入った見本をどうぞ。</p><div class="starts">${SAMPLES.map((s, i) => `<button class="pill" data-sample="${i}"><b>${s.n} 人</b>${esc(s.name)}</button>`).join('')}</div>`;
@@ -298,7 +327,7 @@ function drawRows() {
 }
 function drawTabs() {
   if (wait()) return;
-  const n = { all: S.lines.length, todo: S.lines.filter(l => !takeOf(l)).length, flag: S.lines.filter(l => l.flag).length, star: S.lines.filter(l => l.star).length };
+  const n = { all: S.lines.length, todo: S.lines.filter(l => !takeOf(l)).length, flag: S.lines.filter(flagged).length, star: S.lines.filter(l => l.star).length };
   $('#tabs').innerHTML = [['all', 'すべて'], ['todo', 'まだの行'], ['flag', '直す'], ['star', '採用候補']].map(([k, t]) => `<button role="tab" data-f="${k}" aria-selected="${filter === k}">${t}<b>${n[k]}</b></button>`).join('');
   const sec = S.lines.reduce((a, l) => a + (takeOf(l)?.sec || 0), 0);
   $('#count').textContent = `${S.lines.length} 行・${S.cast.length} 役・できた分 ${Math.floor(sec / 60) ? Math.floor(sec / 60) + ' 分 ' : ''}${Math.round(sec % 60)} 秒　自動で保存`;
@@ -329,16 +358,17 @@ function drawSide() {
 function drawTakes() {
   if (wait()) return;
   const l = now(); if (!l) return $('#takes').innerHTML = ''; const c = takeOf(l), a = [...takes(l)].reverse(), v = roleOf(l).voice;
-  $('#takes').innerHTML = `<ul>${a.slice(0, 8).map(t => { const pl = on?.take === t.id && on.id === l.id; return `<li class="take" data-take="${t.id}" data-s="${esc(t.sig)}" aria-current="${t === c}" style="--c:${tone(roleOf(l).color)}"><button class="play" aria-label="聞く">${pl ? I.stop : I.play}</button><div class="wave" data-w="${t.id}">${wave(t, 300, 28)}</div><b>${t === c ? '使用中　' : ''}${t.sec.toFixed(1)}秒</b><small>${esc(t.voice !== v ? `前の声 ${t.voice}` : [(t.steps || [t.tags]).map(s => s.map(label).join('・') || '指示なし').join(' → '), bare(t.text) !== bare(reading(l)) ? `「${bare(t.text)}」` : ''].filter(Boolean).join('　'))}</small></li>`; }).join('')}</ul>
+  $('#takes').innerHTML = `<ul>${a.slice(0, 8).map(t => { const pl = on?.take === t.id && on.id === l.id; return `<li class="take" data-take="${t.id}" data-s="${esc(t.sig)}" aria-current="${t === c}" style="--c:${tone(roleOf(l).color)}"><button class="play" aria-label="聞く">${pl ? I.stop : I.play}</button><div class="wave" data-w="${t.id}">${wave(t, 300, 28)}</div><b>${t === c ? '使用中　' : ''}${t.sec.toFixed(1)}秒</b><small>${esc(t.voice !== v ? `前の声 ${t.voice}` : [(t.steps || [t.tags]).map(s => s.map(label).join('・') || '指示なし').join(' → '), bare(t.text) !== bare(reading(l)) ? `「${bare(t.text)}」` : '', t.ng ? `聞き取り：${t.heard || '（何も聞こえない）'}` : ''].filter(Boolean).join('　'))}</small></li>`; }).join('')}</ul>
   <div class="btns"><button class="pill" id="re1" title="同じ指示でもう 1 本 (R)">録り直す</button><button class="pill" id="re3" title="同じ指示で 3 本 (Shift+R)">3 本作って選ぶ</button></div>`;
 }
 function drawDock() {
-  const p = scope().filter(todo).length, mk = $('#make'), st = $('#state'); st.className = '';
+  const ls = scope(), p = ls.filter(todo).length, w = ls.filter(waiting).length, mk = $('#make'), st = $('#state'); st.className = ''; $('#check').checked = S.check;
   $('#run').innerHTML = (run || on ? I.stop : I.play) + `<span>${run ? '止める' : on ? '止める' : '通し再生'}</span>`;
   mk.disabled = false; mk.className = 'make';
   if (!DAEMON.ok) { mk.disabled = true; mk.textContent = '読み上げが止まってる'; st.className = 'bad'; st.textContent = 'トレイの NoaTTS を起動してね'; }
-  else if (batch) { mk.classList.add('stop'); mk.textContent = '作るのを止める'; st.textContent = `${batch.done} / ${batch.all} 行できた`; }
-  else if (p) { mk.textContent = `残り ${p} 行を作る`; st.textContent = `だいたい ${Math.max(1, Math.round(p * S.ms / 1000))} 秒`; }
+  else if (batch) { mk.classList.add('stop'); mk.textContent = '作るのを止める'; st.textContent = busy?.checking && !ears ? '聞き取りを準備中' : `${batch.done} / ${batch.all} 行できた`; }
+  else if (p) { mk.textContent = `残り ${p} 行を作る`; st.textContent = `だいたい ${Math.max(1, Math.round((p * S.ms + (S.check ? w * 250 : 0)) / 1000))} 秒`; }
+  else if (w) { mk.textContent = `${w} 行を確かめる`; st.textContent = 'セリフと違わないか聞き取る'; }
   else { mk.classList.add('done'); const nv = S.lines.filter(l => !roleOf(l).voice).length; mk.textContent = !S.lines.length ? '台本がまだない' : nv ? '声を選ぶと作れる' : '全部できた。書き出す'; mk.disabled = !!nv || !S.lines.length; st.textContent = nv ? `声が決まっていない行が ${nv} 行` : '変えた行だけ作り直せるよ'; }
   drawStrip();
 }
@@ -353,7 +383,7 @@ function drawStrip(prog) {
     if (!t) { g.globalAlpha = here ? .95 : .5; g.strokeStyle = c; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.roundRect(x + .5, 6.5, Math.max(1, w - 1), H - 13, 5); g.stroke(); g.setLineDash([]); }
     else { const n = Math.max(1, Math.floor((w - 6) / 3)), pr = on?.id === l.id ? prog ?? 0 : -1;
       for (let j = 0; j < n; j++) { const a = Math.floor(j / n * t.peaks.length), b = Math.max(a + 1, Math.floor((j + 1) / n * t.peaks.length)); let m = 0; for (let q = a; q < b; q++) m = Math.max(m, t.peaks[q]); const h = Math.max(1.5, m / 99 * (H - 24)); g.globalAlpha = pr >= 0 ? (j / n < pr ? 1 : .4) : .72; g.fillRect(x + 3 + j * 3, (H - h) / 2, 2, h); } }
-    if (l.flag) { g.globalAlpha = 1; g.fillStyle = getComputedStyle(cv).getPropertyValue('--warn'); g.beginPath(); g.arc(x + w / 2, 6, 3, 0, 7); g.fill(); }
+    if (flagged(l)) { g.globalAlpha = 1; g.fillStyle = getComputedStyle(cv).getPropertyValue('--warn'); g.beginPath(); g.arc(x + w / 2, 6, 3, 0, 7); g.fill(); }
     x += w + gap;
   });
   g.globalAlpha = 1; const s = segs.find(q => q[2] === busy?.id), noa = $('#noa'); noa.hidden = !s; if (s) noa.style.left = s[0] + s[1] / 2 + 'px';
@@ -371,7 +401,7 @@ function setView(v) {
 function setLook(v) { look = S.look = v; localStorage.setItem('look', v); document.documentElement.dataset.look = v; $$('#look button').forEach(b => b.setAttribute('aria-checked', b.dataset.l === v)); measurePx(); }
 $('#look').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { setLook(b.dataset.l); draw(); save(); api('/api/look', { look }).catch(() => {}); } };
 function showView() { document.body.classList.toggle('sheet', sheetOn()); $$('#view button').forEach(b => b.setAttribute('aria-checked', b.dataset.v === S.view)); }
-let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), Math.max(2600, m.length * 90)); }
 
 /* ── 台本を読み込む ── */
 const words = s => s.split(/[、。,，・／/\n]+/).map(x => x.trim()).filter(Boolean), named = s => Object.values(CHIP).find(c => c.label === s);
@@ -519,7 +549,7 @@ document.addEventListener('click', e => {
 $('#rows').addEventListener('click', e => {
   if (e.target.closest('.addrow')) { cur = S.lines.at(-1)?.id ?? null; return insert(); }
   const r = e.target.closest('.row'); if (!r || e.target.closest('.edit')) return; const l = byId(+r.dataset.id), at = q => e.target.closest(q);
-  if (at('.mark')) return mut(() => { l.flag = !l.flag; });
+  if (at('.mark')) return mut(() => setFlag([l], !flagged(l)));
   if (e.ctrlKey || e.metaKey || e.shiftKey) return pickLine(l.id, { add: !e.shiftKey, range: e.shiftKey });
   const t = at('.tag')?.dataset.t, who = at('.who'), wv = at('.wave'), pl = at('.play'), cu = at('.cue'), g = getSelection(), box = $('.txt', r);
   const from = e.detail === 1 && !g.isCollapsed ? offsetAt(box, g.anchorNode, g.anchorOffset) : null, to = from === null ? null : offsetAt(box, g.focusNode, g.focusOffset);
@@ -547,6 +577,7 @@ $('.side').addEventListener('click', e => {
 $('.side').addEventListener('keydown', e => { if (e.target.id === 'free') { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) { const v = e.target.value.trim(); e.target.value = ''; if (v) tag(named(v)?.id ?? 'c:' + v, true); $('#free').focus(); } if (e.key === 'Backspace' && !e.target.value && !e.isComposing) { const k = aim(), q = k === 'here' && touch(mark.text, mark.i)?.tags, a = k === 'here' ? Array.isArray(q) ? q : [] : k === 'role' ? roleOf(now()).style : eff(now()); if (a.length) { tag(a.at(-1)); $('#free').focus(); } } if (e.key === 'Escape') back(); } });
 $('#read').addEventListener('change', e => { const l = now(), k = e.target.dataset.k; mut(() => { l[k] = e.target.value.trim(); }); if (k === 'kana') hear(); });
 $('#auto').onchange = e => { S.auto = e.target.checked; e.target.blur(); save(); };
+$('#check').onchange = e => { S.check = e.target.checked; e.target.blur(); draw(); save(); if (S.check) toast('まとめて作る時に、声を聞き取ってセリフと比べるよ。はじめてなら約 1.6GB のダウンロードで数分かかる'); };
 $('#tabs').onclick = e => { const f = e.target.closest('[data-f]')?.dataset.f; if (f) { filter = f; draw(); } };
 $('#find').oninput = e => { find = e.target.value.trim(); drawRows(); drawDock(); }; $('#find').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) back(); };
 $('#title').onchange = e => mut(() => { S.title = e.target.value.trim() || '新しい台本'; });
@@ -591,7 +622,7 @@ document.addEventListener('keydown', e => {
   else if (e.altKey) did = false;   // Alt+← → はブラウザの「戻る・進む」
   else if (c === 'ArrowLeft' || c === 'ArrowRight') { const l = now(), a = takes(l).filter(t => t.voice === roleOf(l).voice), i = a.indexOf(takeOf(l)), t = a[i < 0 ? a.length - 1 : i + (c === 'ArrowRight' ? 1 : -1)]; if (t) choose(l, t); }
   else if (/^(Digit|Numpad)[1-9]$/.test(c)) { const t = S.recent[+c.at(-1) - 1]; if (t) tag(t); }
-  else if (c === 'KeyR') retake(e.shiftKey ? 3 : 1); else if (c === 'KeyF') mut(() => { const ls = picked(), v = !ls.every(l => l.flag); ls.forEach(l => l.flag = v); });
+  else if (c === 'KeyR') retake(e.shiftKey ? 3 : 1); else if (c === 'KeyF') mut(() => { const ls = picked(); setFlag(ls, !ls.every(flagged)); });
   else if (c === 'KeyS') mut(() => { const ls = picked(), v = !ls.every(l => l.star); ls.forEach(l => l.star = v); });
   else if (c === 'Enter' || c === 'F2') edit(now()); else if (c === 'Insert') insert(); else if (c === 'Delete') remove(); else if (c === 'Slash') $('#find').focus(); else if (c === 'Escape') { halt(); pickLine(cur); } else did = false;
   if (did) e.preventDefault();
@@ -601,7 +632,7 @@ setInterval(checkDaemon, 4000); checkDaemon();
 
 cur = S.cur && byId(S.cur) ? S.cur : S.lines[0]?.id ?? null; sel = new Set(cur ? [cur] : []);
 S.lines.forEach((l, i) => { addRole(l.char); if (l.file === nameOf({ ...l, file: '' }, i)) l.file = ''; });   // 前の版は自動の名前も書き込んでいた
-sheet = createSheet({ tone, $, $$, esc, I, NARR, get S() { return S; }, visible, canAdd: () => filter === 'all' && !find, eff, label, chips, toTags, bare, spoken, inline, pointAt, forget, opened: v => { wrote = v; }, roleOf, addRole, takeOf, todo, status, nameOf, safeName, newLine, tidy, mut, undo, redo, select, toggle, halt, retake, remove, makeAll, makeSome, voicePop, rolePop, menu, toast, starter, leave: () => setView('script') });
+sheet = createSheet({ tone, $, $$, esc, I, NARR, get S() { return S; }, visible, canAdd: () => filter === 'all' && !find, eff, label, chips, toTags, bare, spoken, inline, pointAt, forget, opened: v => { wrote = v; }, roleOf, addRole, takeOf, todo, flagged, setFlag, status, nameOf, safeName, newLine, tidy, mut, undo, redo, select, toggle, halt, retake, remove, makeAll, makeSome, voicePop, rolePop, menu, toast, starter, leave: () => setView('script') });
 setLook(boot.look === 'c' ? 'c' : 'a'); showView(); draw(); if (sheetOn()) sheet.at(cur);
 // ノアの案内。閉じたかどうかは見た目と同じく台本のデータにも残す (pywebview の窓は localStorage が消えるため)
 import('./noa.js').then(m => m.default({ home: $('#noa-home'), closed: !!S.noaHome, onToggle: v => { if (!!S.noaHome !== v) { S.noaHome = v; save(); } }, leave: async url => { await flush(); location.href = url; } })).catch(e => console.warn('ノアの案内を出せません', e));

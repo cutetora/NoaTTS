@@ -5,6 +5,7 @@ app.py から分離。サンプル生成(custom/design/clone)・BGM除去・ボ�
 エンジン/設定/進捗は engine_control の共有層を使う。
 """
 import os
+import random
 import re
 import shutil
 import sys
@@ -27,6 +28,7 @@ from engine.engine_control import (
 
 TEST_TEXT = "こんにちは、テスト音声です。"                        # テスト文が空の時に読む文
 DESIGN_EXAMPLE = "高めの声で可愛い感じの少女、元気でハキハキした話し方"  # 「声の説明」が空の時に使う文
+REF_TEXT = "こんにちは。今日はいい天気ですね。少し歩いて、おいしいものを食べに行きませんか？"  # お手本の文。読むと 7 秒くらい
 
 
 def refresh_voice_list():
@@ -175,6 +177,46 @@ def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.P
         msg = say_error(e)
         monitor.finish(msg)
         return [], [], [], msg
+
+
+def gen_clone_refs(sample_audio, text, count=3, progress=gr.Progress()):
+    """サンプルの声をまねて、クローンの参照音声にする長めの音声を作る。返り値は gen_voice_design と同じ並び。
+
+    「声の説明」と seed が同じでも、文を変えると別の声になる (docs/pitfalls.md)。だから説明からは作らない。"""
+    path = None
+    try:
+        if sample_audio is None:
+            raise UserError("先に「サンプル生成」で声を作って、「保存サンプル番号」で選んでください")
+        text = (text or "").strip() or REF_TEXT
+        eng = get_engine()
+        monitor.start("クローン用のお手本を作成")
+        sr, wav = sample_audio
+        fd, path = tempfile.mkstemp(prefix="noa_sample_", suffix=".wav")
+        os.close(fd)
+        sf.write(path, trim_silence(np.asarray(wav), sr), sr)
+        audios, seeds, rough = [], [], []
+        for i in range(count):
+            monitor.update(i / count, f"お手本 {i+1}/{count} 生成中...")
+            progress(i / count, desc=f"お手本を作成中 {i+1}/{count}...")
+            seed = random.randint(0, 2**31 - 1)
+            out, out_sr = eng.generate_voice_clone(text=text, ref_audio=path, seed=seed)[0]
+            audios.append((out_sr, out))
+            seeds.append(seed)
+            rough.append(roughness(out, out_sr) > 0)
+        secs = [len(trim_silence(w, r)) / r for r, w in audios]
+        msg = "お手本を作りました。長さ: " + " / ".join(f"{s:.1f}秒" for s in secs)
+        if min(secs) < DESIGN_CLONE_REF_MIN_SEC or max(secs) > DESIGN_CLONE_REF_MAX_SEC:
+            msg += (f"\n⚠️ {DESIGN_CLONE_REF_MIN_SEC:.0f}〜{DESIGN_CLONE_REF_MAX_SEC:.0f}秒が目安です。"
+                    "「お手本の文」の長さを変えて、もう一度作ってください")
+        monitor.finish(msg.split("\n")[0])
+        return audios, seeds, rough, msg
+    except Exception as e:
+        msg = say_error(e)
+        monitor.finish(msg)
+        return [], [], [], msg
+    finally:
+        if path:
+            Path(path).unlink(missing_ok=True)
 
 
 def gen_voice_clone(ref_audio_path, ref_text, language, test_text, progress=gr.Progress()):
@@ -462,7 +504,7 @@ def save_design_as_clone(name, sample_audio, seed, ref_text, language,
     warn = ""
     if not (DESIGN_CLONE_REF_MIN_SEC <= dur <= DESIGN_CLONE_REF_MAX_SEC):
         warn = (f"\n⚠️ 参照音声が {dur:.1f}秒です (推奨 {DESIGN_CLONE_REF_MIN_SEC:.0f}〜"
-                f"{DESIGN_CLONE_REF_MAX_SEC:.0f}秒)。テスト文の長さを調整して生成し直すと安定します")
+                f"{DESIGN_CLONE_REF_MAX_SEC:.0f}秒)。「クローン用のお手本を作る」で、ちょうどいい長さのお手本を作れます")
 
     existing = _find_existing_voice_dir(voice_dir.parent, name)
     backup_root = None

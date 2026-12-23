@@ -4,8 +4,10 @@ import gradio as gr
 from engine.say_error import num
 from voice import random_desc
 from voice.voice_creation import (
-    DESIGN_EXAMPLE, TEST_TEXT, gen_voice_design, save_design_as_clone, save_voice_action,
+    DESIGN_EXAMPLE, REF_TEXT, TEST_TEXT, gen_clone_refs, gen_voice_design, save_design_as_clone, save_voice_action,
 )
+
+AS_IS, REFS = "サンプルのまま", ["お手本 1", "お手本 2", "お手本 3"]
 
 
 def build_design_tab():
@@ -16,6 +18,7 @@ def build_design_tab():
         # 生成時のテスト文/言語/声の説明。生成後に入力欄を編集しても、クローン保存の
         # ref_text が実際に喋らせた文と食い違わないよう、生成時点の値を持っておく。
         vd_gen_meta = gr.State({})
+        vd_refs = gr.State({})   # 作ったお手本。作った時の文と声の説明も一緒に持つ
         with gr.Row():
             # 左カラム: 入力・操作・保存
             with gr.Column(scale=1):
@@ -45,21 +48,35 @@ def build_design_tab():
                 # 保存対象サンプルのseedを明示 (VoiceDesignは声=seed依存のため再現に必須)
                 vd_save_seed_info = gr.Markdown("*（サンプル未生成）*")
                 vd_save_attr = gr.Textbox(
-                    label="キャラ属性 (一括生成で最優先される人物像)",
+                    label="キャラ属性 (台本で声を選ぶ一覧に出る説明)",
                     placeholder="例: 明るく元気なお姉さん、ハキハキした話し方",
                     lines=2,
                 )
                 vd_save_btn = gr.Button("キャラカード保存", variant="primary")
                 vd_save_status = gr.Textbox(label="保存結果", interactive=False)
 
+            # 右カラム: 生成結果(サンプル試聴)
+            with gr.Column(scale=1):
+                vd_audio1 = gr.Audio(label="サンプル 1", elem_id="tut-design-result")
+                vd_audio2 = gr.Audio(label="サンプル 2")
+                vd_audio3 = gr.Audio(label="サンプル 3")
+                vd_audio4 = gr.Audio(label="サンプル 4", visible=False)
+                vd_audio5 = gr.Audio(label="サンプル 5", visible=False)
+
+        # 行を分けて、お手本の音声をクローンカードの欄と同じ高さに並べる
+        with gr.Row():
+            with gr.Column(scale=1):
                 # ── Save as clone card (デザインの声を参照音声として固定) ──
                 gr.Markdown(
                     "#### クローンカードとして保存（この声を固定）\n"
-                    "上で選んだサンプルを**参照音声**、テスト文を**書き起こし**、"
-                    "seed をそのままクローンカードに引き継ぎます。"
-                    "声質は参照音声で決まり、クローンの seed は抑揚の揺れを固定します。"
-                    "参照音声は 3〜10 秒が目安です。"
+                    "上の「保存サンプル番号」の声をお手本（参照音声）にして、カードに固定します。"
+                    "お手本は 3〜10 秒が目安です。サンプルが短い時は、同じ声で長めのお手本を作れます。"
                 )
+                vd_ref_text = gr.Textbox(label="お手本の文 (読むと 7 秒くらい)", value=REF_TEXT, lines=2)
+                vd_ref_btn = gr.Button("クローン用のお手本を作る", variant="primary", elem_id="tut-design-ref")
+                vd_ref_status = gr.Textbox(label="お手本の作成結果", interactive=False, lines=2)
+                vd_ref_pick = gr.Radio([AS_IS, *REFS], value=AS_IS, label="カードのお手本にする音声",
+                                       elem_id="tut-design-pick", elem_classes="seg")
                 vd_clone_name = gr.Textbox(
                     label="クローンカード名", placeholder="空なら「キャラ名_clone」")
                 vd_clone_overwrite = gr.Checkbox(
@@ -69,13 +86,8 @@ def build_design_tab():
                 vd_clone_status = gr.Textbox(
                     label="クローン保存結果", interactive=False, lines=3)
 
-            # 右カラム: 生成結果(サンプル試聴)
-            with gr.Column(scale=1):
-                vd_audio1 = gr.Audio(label="サンプル 1", elem_id="tut-design-result")
-                vd_audio2 = gr.Audio(label="サンプル 2")
-                vd_audio3 = gr.Audio(label="サンプル 3")
-                vd_audio4 = gr.Audio(label="サンプル 4", visible=False)
-                vd_audio5 = gr.Audio(label="サンプル 5", visible=False)
+            with gr.Column(scale=1, elem_id="tut-design-refs"):
+                vd_ref_audios = [gr.Audio(label=name, interactive=False) for name in REFS]
         vd_all_audios = [vd_audio1, vd_audio2, vd_audio3, vd_audio4, vd_audio5]
 
         def _switch_who(who, *picked):
@@ -115,6 +127,27 @@ def build_design_tab():
             outputs=[vd_audios, vd_seeds, vd_status, vd_save_seed_info, vd_gen_meta,
                      vd_desc, vd_text]
                     + vd_all_audios,
+        ).then(
+            # 前のサンプルのお手本が残っていると、違う声を保存してしまう
+            lambda: [{}, "", AS_IS] + [gr.update(value=None, label=name) for name in REFS],
+            outputs=[vd_refs, vd_ref_status, vd_ref_pick] + vd_ref_audios, show_progress="hidden",
+        )
+
+        def _make_refs(idx, text, audios, meta):
+            i = int(num(idx, 1)) - 1
+            text = (text or "").strip() or REF_TEXT
+            made, seeds, rough, msg = gen_clone_refs(audios[i] if audios and i < len(audios) else None, text)
+            if not made:
+                return [{}, msg, AS_IS, text] + [gr.update(value=None, label=name) for name in REFS]
+            refs = {**(meta or {}), "audios": made, "seeds": seeds, "text": text}
+            return [refs, msg, REFS[0], text] + [
+                gr.update(value=a, label=f"{name}（サンプル {i + 1} の声）" + (" ⚠ ザラザラかも" if r else ""))
+                for name, a, r in zip(REFS, made, rough)]
+
+        vd_ref_btn.click(
+            _make_refs,
+            inputs=[vd_save_idx, vd_ref_text, vd_audios, vd_gen_meta],
+            outputs=[vd_refs, vd_ref_status, vd_ref_pick, vd_ref_text] + vd_ref_audios,
         )
 
         def _show_save_seed(idx, seeds):
@@ -129,6 +162,8 @@ def build_design_tab():
             inputs=[vd_save_idx, vd_seeds],
             outputs=[vd_save_seed_info],
         )
+        # お手本は前に選んだサンプルの声なので、番号を変えたら選び直してもらう
+        vd_save_idx.change(lambda: AS_IS, outputs=[vd_ref_pick], show_progress="hidden")
 
         def _save_design(idx, name, audios, seeds, lang, meta, attr):
             i = int(num(idx, 1)) - 1
@@ -148,8 +183,12 @@ def build_design_tab():
         )
 
         def _save_design_clone(idx, clone_name, overwrite, audios, seeds, meta,
-                               char_name, attr):
+                               char_name, attr, pick, refs):
             i = int(num(idx, 1)) - 1
+            if pick in REFS:
+                if not (refs or {}).get("audios"):
+                    return "お手本がまだありません。「クローン用のお手本を作る」を押すか、「サンプルのまま」を選んでください", gr.update(value=False)
+                i, audios, seeds, meta = REFS.index(pick), refs["audios"], refs["seeds"], refs
             if not audios or i >= len(audios):
                 return "サンプルを先に生成してください", gr.update(value=False)
             name = (clone_name or "").strip()
@@ -169,6 +208,6 @@ def build_design_tab():
         vd_clone_btn.click(
             _save_design_clone,
             inputs=[vd_save_idx, vd_clone_name, vd_clone_overwrite, vd_audios,
-                    vd_seeds, vd_gen_meta, vd_save_name, vd_save_attr],
+                    vd_seeds, vd_gen_meta, vd_save_name, vd_save_attr, vd_ref_pick, vd_refs],
             outputs=[vd_clone_status, vd_clone_overwrite],
         )

@@ -1,6 +1,6 @@
 
 /* 色は script_page/web/look.css から入る。ここは、その色を Gradio の部品に割り当てる */
-[data-look=a]{--r:2px;--go:var(--rose);--gof:#fff;--goh:var(--roseh)}
+[data-look=a]{color-scheme:dark;--r:2px;--go:var(--rose);--gof:#fff;--goh:var(--roseh)}
 [data-look=c]{--r:5px;--go:#5fd3ee;--gof:#10222a;--goh:#86e0f5}
 html[data-look],html[data-look] body,html[data-look] .gradio-container{
   --body-background-fill:var(--bg);--background-fill-primary:var(--bg);--background-fill-secondary:var(--panel);
@@ -58,7 +58,8 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 [data-look] #noa-css{display:none!important}
 
 /* 進捗の記録 */
-[data-look] #top-log{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0}
+/* 閉じた時の三角が枠から 3px はみ出し、auto のままだと横スクロールバーが出る */
+[data-look] #top-log{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0;overflow:visible!important}
 [data-look] #top-log .label-wrap{font-size:var(--text-sm);color:var(--muted)}
 /* 記録が増えても、下の画面がずれないように高さを決めておく */
 [data-look] #top-log textarea{height:180px!important;overflow-y:auto!important}

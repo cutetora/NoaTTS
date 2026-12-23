@@ -1,7 +1,7 @@
 """
 NoaTTS Voice Studio (Irodori-TTS v5。生成は読み上げ daemon に頼む)
 - Tab1: Voice Creation (VoiceDesign / VoiceClone)
-- Tab2: Script Page (/script/, script_page/) と Script Batch Generation
+- Tab2: Script Page (/script/, script_page/)
 - Tab3: Settings
 """
 
@@ -21,15 +21,12 @@ import soundfile as sf
 
 from config import AppConfig, BASE_DIR
 from voice.voice_manager import VoiceManager, VoiceConfig
-from engine.audio_utils import process_audio, voicevox_notify, check_voice_gender, check_speech_content, trim_silence, check_audio_duration, adjust_speed, trim_interior_pauses
 from ui import look
 from ui.mascot import _mascot_head_html, _mascot_js, _APP_CSS, _WIDE_CSS
 from engine.text_utils import normalize_tts_text
-from voice.preset_manager import save_preset, load_preset, list_presets
 import engine.models_catalog as mcat
 from engine import style_palette
 from engine.ai_prompt import ai_prompt
-from engine.say_error import say_error
 import script_page
 
 import engine.engine_control as ec
@@ -38,20 +35,9 @@ from engine.engine_control import (
     _wait_for_preload,
 )
 
-from batch import (
-    SCRIPT_COLUMNS, RESULT_COLUMNS, create_template, load_script_file, assign_voice_to_char, stop_batch,
-    run_batch_generation, on_result_row_select, generate_ng_report,
-    export_ng_excel, regenerate_row, check_row, save_script_table,
-    save_result_table, export_all,
-)
-
 from ui.ui_voice_create import (
     build_design_tab, build_clone_tab, build_tuning_panel,
 )
-
-# ════════════════════════════════════════════
-# Tab 2: Script Batch Generation
-# ════════════════════════════════════════════
 
 # ════════════════════════════════════════════
 # Tab 3: Settings
@@ -154,270 +140,6 @@ def build_ui():
         script_tab.select(None, js="() => { location.href = '/script/'; }")
 
         # ──────────────────────────────────
-        # Tab 2: Script Batch Generation
-        # ──────────────────────────────────
-        with gr.Tab("セリフ一括生成"):
-            # State
-            script_df = gr.State(None)
-            char_voice_map = gr.State({})
-
-            # ① File load
-            gr.Markdown("### ① ファイル読み込み\n*元のExcelまたはNG修正後のExcelを読み込めます*", elem_id="tut-batch-1")
-            with gr.Row():
-                script_file = gr.File(label="CSV / Excel ファイル", file_types=[".csv", ".xlsx", ".xls"])
-                script_load_btn = gr.Button("読み込み", variant="primary")
-                template_btn = gr.Button("テンプレート作成")
-            template_file = gr.File(label="ダウンロード", visible=False)
-            script_load_status = gr.Textbox(label="ステータス", interactive=False)
-
-            # ② Table display
-            gr.Markdown("### ② セリフテーブル", elem_id="tut-batch-2")
-            gr.Markdown("*セリフ仮名は読みが曖昧な箇所のみ手動入力（空欄ならセリフをそのまま使用）*")
-            script_table = gr.Dataframe(
-                headers=SCRIPT_COLUMNS,
-                label="セリフデータ",
-                interactive=True,
-                wrap=True,
-            )
-
-            # ③ Character-Voice mapping
-            gr.Markdown("### ③ キャラ⇔ボイス紐付け", elem_id="tut-batch-3")
-            char_dd = gr.Dropdown(choices=[], label="キャラ選択", interactive=True)
-
-            script_load_btn.click(
-                load_script_file,
-                inputs=[script_file],
-                outputs=[script_df, script_load_status, char_dd],
-            ).then(
-                lambda df: df if df is not None else gr.update(),
-                inputs=[script_df],
-                outputs=[script_table],
-            )
-
-            # テンプレート作成: 生成と同時にセリフテーブルへ反映し、DLリンクも出す。
-            # (元ファイルパスもセットされるので、編集後そのまま「上書き保存」が効く)
-            template_btn.click(
-                create_template,
-                outputs=[script_df, script_load_status, char_dd, template_file],
-            ).then(
-                lambda df: df if df is not None else gr.update(),
-                inputs=[script_df],
-                outputs=[script_table],
-            )
-
-            # Update script_df when table is edited
-            script_table.change(
-                lambda df: df,
-                inputs=[script_table],
-                outputs=[script_df],
-            )
-
-            with gr.Row():
-                map_voice_dd = gr.Dropdown(choices=vm.get_voice_choices(), label="ボイス", interactive=True)
-                map_assign_btn = gr.Button("割り当て")
-            map_display = gr.Textbox(label="現在の割り当て", interactive=False, lines=5)
-
-            map_assign_btn.click(
-                assign_voice_to_char,
-                inputs=[char_dd, map_voice_dd, char_voice_map],
-                outputs=[char_voice_map, map_display],
-            )
-
-            # Refresh voice dropdown
-            map_refresh_btn = gr.Button("ボイス一覧更新")
-            map_refresh_btn.click(
-                lambda: gr.update(choices=vm.get_voice_choices()),
-                outputs=[map_voice_dd],
-            )
-
-            # Preset
-            gr.Markdown("### プリセット", elem_id="tut-batch-preset")
-            with gr.Row():
-                preset_name_input = gr.Textbox(label="プリセット名", placeholder="プロジェクトA")
-                preset_save_btn = gr.Button("保存")
-                preset_dd = gr.Dropdown(choices=list_presets(), label="プリセット読込")
-                preset_load_btn = gr.Button("読込")
-            preset_status = gr.Textbox(label="プリセット状態", interactive=False)
-
-            preset_save_btn.click(
-                save_preset, inputs=[preset_name_input, char_voice_map],
-                outputs=[preset_status],
-            ).then(lambda: gr.update(choices=list_presets()), outputs=[preset_dd])
-
-            preset_load_btn.click(
-                load_preset, inputs=[preset_dd],
-                outputs=[char_voice_map, preset_status],
-            ).then(
-                lambda m: "\n".join([f"  {k} → {v}" for k, v in m.items()]) if m else "",
-                inputs=[char_voice_map], outputs=[map_display],
-            )
-
-            # セリフテーブル保存
-            with gr.Row():
-                script_save_btn = gr.Button("セリフテーブルを元ファイルに上書き保存")
-            script_save_status = gr.Textbox(label="保存結果", interactive=False)
-
-            script_save_btn.click(
-                save_script_table,
-                inputs=[script_df],
-                outputs=[script_save_status],
-            )
-
-            # ④ Batch generation
-            gr.Markdown("### ④ 一括生成", elem_id="tut-batch-4")
-
-            # クローン安定化チェック表示
-            with gr.Row():
-                check_stable_btn = gr.Button("🔍 ボイスカードの安定化設定を確認", variant="secondary")
-            stable_check_text = gr.Textbox(label="安定化設定", interactive=False, lines=12, visible=False)
-
-            def _check_stable_settings(mapping_state):
-                if not mapping_state:
-                    return gr.update(value="キャラ⇔ボイスの割り当てを設定してください", visible=True)
-                lines = ["キャラ → ボイス | 設定状態", "=" * 60]
-                for char_name, voice_name in mapping_state.items():
-                    try:
-                        vc_cfg = vm.load_voice(voice_name)
-                        # 共通フィールド
-                        speed = getattr(vc_cfg, "speed", 1.0) or 1.0
-                        max_pause = getattr(vc_cfg, "max_pause_sec", 0.0) or 0.0
-                        caption = (getattr(vc_cfg, "default_caption", "") or "").strip()
-                        speed_str = f"{float(speed):.2f}x" + (" (調整中)" if abs(float(speed) - 1.0) > 0.01 else "")
-                        pause_str = (f"{float(max_pause):.2f}s" if float(max_pause) > 0 else "無効")
-                        caption_str = caption if caption else "(なし)"
-                        seed_str = str(vc_cfg.seed) if vc_cfg.seed >= 0 else "未設定"
-
-                        warnings = []
-                        if vc_cfg.voice_type == "clone" and vc_cfg.seed < 0:
-                            seed_str = "未設定(自動で42使用)"
-                            warnings.append("⚠️seed未設定")
-                        if vc_cfg.voice_type == "design":
-                            # v5 の高速版はデザイン声をカードの sample.wav を参照にして読む
-                            sample = getattr(vc_cfg, "sample_audio_path", "") or ""
-                            if not (sample and os.path.exists(sample)):
-                                warnings.append("⚠️sample.wav 無し (読めません。作り直してください)")
-                        if vc_cfg.voice_type == "custom":
-                            warnings.append("⚠️v1 のカスタムボイス (読むたびに声が変わります)")
-                        warning_str = " ".join(warnings) if warnings else "✅安定"
-
-                        lines.append(f"  {char_name} → {voice_name} [{vc_cfg.voice_type}] {warning_str}")
-                        lines.append(f"    seed={seed_str}  話速={speed_str}  最大ポーズ={pause_str}  話し方={caption_str}")
-                    except Exception as e:
-                        lines.append(f"  {char_name} → {voice_name}: ⚠️ {say_error(e)}")
-                return gr.update(value="\n".join(lines), visible=True)
-
-            check_stable_btn.click(
-                _check_stable_settings,
-                inputs=[char_voice_map],
-                outputs=[stable_check_text],
-            )
-
-            with gr.Row():
-                batch_btn = gr.Button("一括生成", variant="primary", size="lg", elem_classes="go")
-                batch_stop_btn = gr.Button("停止", variant="stop")
-            with gr.Row():
-                batch_skip_existing = gr.Checkbox(label="未生成のみ (既存WAVスキップ)", value=True)
-                batch_clone_stable = gr.Checkbox(label="クローン安定化 (seed固定)", value=True)
-                batch_check_opt = gr.Checkbox(label="セリフチェック (Whisper照合)", value=False, elem_id="tut-batch-check")
-                batch_only_star = gr.Checkbox(label="★ のみ生成 (おすすめ列が★の行のみ)", value=False)
-            with gr.Row():
-                batch_max_sec = gr.Number(label="1行最大秒数", info="0=無効 / 例:5.0=超過行に⚠️警告", value=0.0, precision=1)
-            batch_status = gr.Textbox(label="生成ステータス", interactive=False, lines=5)
-
-            # ⑤ 生成結果テーブル
-            gr.Markdown("### ⑤ 生成結果 (行をクリックで再生)", elem_id="tut-batch-5")
-            result_table = gr.Dataframe(
-                headers=RESULT_COLUMNS,
-                label="生成結果",
-                interactive=True,
-                wrap=True,
-            )
-            selected_row_idx = gr.State(-1)
-
-            with gr.Row():
-                result_audio = gr.Audio(label="プレビュー", interactive=False)
-            with gr.Row():
-                result_info = gr.Textbox(label="選択中の行", interactive=False)
-                result_regen_btn = gr.Button("🔄 この行を再生成", variant="secondary")
-                result_check_btn = gr.Button("🔍 この行をチェック", variant="secondary")
-                ng_report_btn = gr.Button("📋 NGレポート", variant="secondary")
-            ng_report_text = gr.Textbox(label="NGレポート", interactive=False, lines=10, visible=False)
-
-            # 一括生成 → ステータス + 結果テーブル表示
-            batch_btn.click(
-                run_batch_generation,
-                inputs=[script_df, char_voice_map, batch_skip_existing, batch_clone_stable, batch_check_opt, batch_only_star, batch_max_sec],
-                outputs=[batch_status, result_table],
-            )
-            batch_stop_btn.click(
-                stop_batch,
-                outputs=[batch_status],
-            )
-
-            # 結果テーブル行クリック → 再生
-            result_table.select(
-                on_result_row_select,
-                outputs=[result_audio, result_info, selected_row_idx],
-            )
-
-            # 再生成ボタン (生成のみ。チェックは別ボタンで)
-            result_regen_btn.click(
-                regenerate_row,
-                inputs=[selected_row_idx, script_df, char_voice_map, result_table],
-                outputs=[result_audio, result_info, result_table],
-            )
-
-            # チェックボタン (声質+セリフ照合)
-            result_check_btn.click(
-                check_row,
-                inputs=[selected_row_idx, script_df, result_table],
-                outputs=[result_audio, result_info, result_table],
-            )
-
-            # NGレポート
-            def _show_ng_report():
-                report = generate_ng_report()
-                return gr.update(value=report, visible=True)
-
-            ng_report_btn.click(
-                _show_ng_report,
-                outputs=[ng_report_text],
-            )
-
-            # ⑥ Export
-            gr.Markdown("### ⑥ エクスポート", elem_id="tut-batch-6")
-            with gr.Row():
-                export_dir = gr.Textbox(label="出力先", value=cfg.output_dir)
-            with gr.Row():
-                export_btn = gr.Button("音声を一括エクスポート (WAV)", variant="primary")
-                result_save_btn = gr.Button("生成結果テーブルを保存 (Excel)")
-            with gr.Row():
-                ng_export_btn = gr.Button("NG行をExcel出力", variant="stop")
-            export_status = gr.Textbox(label="エクスポートステータス", interactive=False, lines=5)
-            ng_export_file = gr.File(label="修正済みExcel (このまま①で読み込み可)", visible=False)
-
-            export_btn.click(
-                export_all, inputs=[script_df, export_dir],
-                outputs=[export_status],
-            )
-            result_save_btn.click(
-                save_result_table, inputs=[result_table, export_dir],
-                outputs=[export_status],
-            )
-
-            def _export_ng(df_data, out_dir):
-                msg, fpath = export_ng_excel(df_data, out_dir)
-                if fpath:
-                    return msg, gr.update(value=fpath, visible=True)
-                return msg, gr.update(visible=False)
-
-            ng_export_btn.click(
-                _export_ng,
-                inputs=[script_df, export_dir],
-                outputs=[export_status, ng_export_file],
-            )
-
-        # ──────────────────────────────────
         # AI連携 (Claude Code・Codex などに貼る文)
         # ──────────────────────────────────
         with gr.Tab("AI連携"):
@@ -440,7 +162,7 @@ def build_ui():
         # ──────────────────────────────────
         # Tab 4: Settings
         # ──────────────────────────────────
-        with gr.Tab("設定"):  # Tab 3
+        with gr.Tab("設定"):
             gr.Markdown("### マスコット (ノア)")
             set_noa_visible = gr.Checkbox(
                 value=True, label="ノアを表示する", interactive=True,

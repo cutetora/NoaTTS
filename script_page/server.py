@@ -72,7 +72,7 @@ def save_state(o: dict) -> dict:
 
 
 def parse_table(name: str, raw: bytes) -> list[dict]:
-    """CSV / Excel の台本を行のリストにする。列名は一括生成 (batch.script_io) と同じ言葉で拾う"""
+    """CSV / Excel の台本を行のリストにする。列名は COLS の言葉で拾う"""
     import pandas as pd
     if name.lower().endswith((".xlsx", ".xls")):
         df = pd.concat(pd.read_excel(io.BytesIO(raw), sheet_name=None, dtype=str).values(), ignore_index=True)
@@ -198,6 +198,7 @@ page = Starlette(routes=[
     Route("/api/daemon", _api(daemon)),
     Route("/api/sample", _api(sample)),
     Route("/api/synth", _api(sy.synth, "json"), methods=["POST"]),
+    Route("/api/check", _api(sy.check, "json"), methods=["POST"]),
     Route("/api/state", _api(save_state, "json"), methods=["POST"]),
     Route("/api/parse", _api(lambda name, raw: {"rows": parse_table(name, raw)}, "raw"), methods=["POST"]),
     Route("/api/export", _api(export, "json"), methods=["POST"]),

@@ -71,17 +71,13 @@ os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
 import pandas as pd  # noqa: E402
 import app as studio  # noqa: E402
-from batch import state  # noqa: E402
 from config import AppConfig  # noqa: E402
 from engine.engine_control import cfg  # noqa: E402
-import batch.script_io  # noqa: E402,F401
-import voice.preset_manager as pm  # noqa: E402
 
 OUT = TMP / "out"
 cfg.output_dir = str(OUT)
 cfg.save = lambda *a, **k: SAVED.append(cfg.irodori_v5_checkpoint)
 SAVED = []
-pm._presets_dir = lambda: TMP / "presets"
 assert Path(cfg.voices_dir) == VOICES
 ui = studio.build_ui()
 F = {f.api_name: f.fn for f in ui.fns.values() if f.fn}
@@ -123,8 +119,6 @@ def ok(name, cond, info=""):
 REF = str(VOICES / "noa" / "ref_audio.wav")
 TEXT = "こんにちは、テスト音声です。"
 wav1 = (48000, (0.2 * np.sin(np.arange(96000) / 20)).astype(np.float32))
-C = studio.SCRIPT_COLUMNS
-R = studio.RESULT_COLUMNS
 
 print("== ボイスデザイン ==")
 r = go("説明が空でも、記入例の声で作る", "_gen_design", "Japanese", "", TEXT, 1, want="記入例")
@@ -140,7 +134,8 @@ go("空白だけの名前で保存", "_save_design", 1, "   ", [wav1], [5], "Jap
 go("番号の欄が空のまま保存", "_save_design", None, "花子", [wav1], [5], "Japanese", meta, "", want="保存しました")
 ok("  作った時の説明がカードに入る", json.loads((VOICES / "花子/config.json").read_text(encoding="utf-8"))["voice_description"] == "低い声の男性"
    if (VOICES / "花子/config.json").exists() else False)
-go("クローンカード: 名前なし", "_save_design_clone", 1, "", False, [wav1], [5], meta, "", "")
+go("クローンカード: 名前なし", "_save_design_clone", 1, "", False, [wav1], [5], meta, "", "", "サンプルのまま", {})
+go("クローンカード: お手本を作る前に選んだ", "_save_design_clone", 1, "x", False, [wav1], [5], meta, "", "", "お手本 1", {})
 go("番号の表示: 空欄", "_show_save_seed", None, [5])
 
 print("== ボイスクローン ==")
@@ -188,86 +183,14 @@ go("お手本の無いクローンカード", "_tune_test", "お手本なし", 0
 go("削除: 未選択", "_delete_to_trash", None, True, want="ボイスを選択")
 go("削除: 消えたボイス", "_delete_to_trash", "消えた声", True)
 
-print("== セリフ一括生成 ==")
-go("ファイル未選択", "load_script_file", None, want="ファイルを選択")
-
-
-def f(name, data):
-    p = TMP / name
-    p.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
-    return str(p)
-
-
-HEAD = "ID,キャラ(性格),ファイル名,セリフ,セリフ仮名,感情,Qwen3TTSシステムプロンプト,おすすめ\n"
-go("空の CSV", "load_script_file", f("a.csv", ""), want="中身")
-go("Shift_JIS の CSV", "load_script_file", f("sjis.csv", (HEAD + "1,太郎,a1,こんにちは,,,,\n").encode("cp932")), want="1 行読み込み完了")
-go("セリフの列が無い CSV", "load_script_file", f("b.csv", "名前,値\n太郎,1\n"), want="「セリフ」")
-go("ファイル名の列が無い CSV", "load_script_file", f("c.csv", "キャラ,セリフ\n太郎,こんにちは\n花子,やあ\n"), want="2 行読み込み完了")
-go("壊れた Excel", "load_script_file", f("d.xlsx", "x"), want="開けません")
-go("古い .xls", "load_script_file", f("d.xls", "x"), want="開けません")
-pd.DataFrame([["1", "太郎", "x1", "やあ", "", "", "", ""]], columns=C).to_excel(TMP / "大文字.XLSX", index=False)
-go("大文字の .XLSX", "load_script_file", str(TMP / "大文字.XLSX"), want="1 行読み込み完了")
-go("キャラが数字と文字", "load_script_file", f("e.csv", HEAD + "1,1,a,こんにちは,,,,\n2,太郎,b,やあ,,,,\n"), want="2 行読み込み完了")
-go("似た列が 2 つある CSV", "load_script_file", f("g.csv", "キャラ,性格,ファイル名,セリフ,セリフ(英語)\n太郎,元気,a,こんにちは,hi\n"), want="1 行読み込み完了")
-state._loaded_file_path = ""
-go("読めなかったファイルを上書き保存しない", "load_script_file", f("h.xlsx", "x"))
-ok("  上書き先を覚えない", not state._loaded_file_path, state._loaded_file_path)
-go("上書き保存: 台本なし", "save_script_table", None, want="データがありません")
-go("割り当て: どちらも空", "assign_voice_to_char", None, None, {}, want="選")
-go("割り当て: ボイスだけ空", "assign_voice_to_char", "太郎", None, {"花子": "noa"}, want="選")
-go("プリセット: 名前が空", "save_preset", "", {"a": "noa"}, want="プリセット名")
-go("プリセット: 使えない名前", "save_preset", "../a:b", {"a": "noa"}, want="使えない文字")
-go("プリセット: 割り当てが空", "save_preset", "あ", {}, want="割り当て")
-go("プリセット: 未選択で読込", "load_preset", None, want="選択")
-go("プリセット: 消えた名前", "load_preset", "無い", want="見つかりません")
-go("安定化の確認: 割り当てなし", "_check_stable_settings", {}, want="割り当て")
-go("安定化の確認: 消えたボイス", "_check_stable_settings", {"太郎": "消えた声"}, want="見つかりません")
-df = pd.DataFrame([["1", "太郎", "a1", "こんにちは", "", "", "", ""], [None, None, "a2", "やあ", None, None, None, None],
-                   ["3", "花子", "a3", None, None, None, None, None], ["4", "次郎", "a4", "おーい", "", "", "", ""]], columns=C)
-go("一括生成: 台本なし", "run_batch_generation", None, {}, want="データがありません")
-go("一括生成: 割り当てなし", "run_batch_generation", df, {}, want="割り当て")
-SAID.clear()
-r = go("一括生成: 空欄の混ざった台本", "run_batch_generation", df, {"太郎": "noa", "花子": "noa", "次郎": "消えた声"}, False, True, False, False, None,
-       want="2/4 行")
-ok("  空欄を nan / None と読まない", [x["text"] for x in SAID] == ["こんにちは", "やあ"] and not any(x["style_caption"] for x in SAID),
-   [(x["text"], x["style_caption"]) for x in SAID])
-res = r[1] if r else pd.DataFrame(columns=R)
-ok("  結果の表にも nan / None が出ない", not res.astype(str).isin(["nan", "None"]).any().any(), res.to_dict("records"))
-go("再生成: 行を選んでいない", "regenerate_row", -1, df, {}, res, want="行を選択")
-SAID.clear()
-go("再生成: 空欄のある行", "regenerate_row", 1, df, {"太郎": "noa"}, res, want="再生成完了")
-ok("  空欄を nan / None と読まない", SAID and SAID[0]["text"] == "やあ" and not SAID[0]["style_caption"], SAID[:1])
-go("再生成: セリフが空の行", "regenerate_row", 2, df, {"花子": "noa"}, res, want="セリフ")
-go("再生成: 割り当てなし", "regenerate_row", 0, df, None, res, want="割り当て")
-go("再生成: 消えたボイス", "regenerate_row", 3, df, {"次郎": "消えた声"}, res, want="見つかりません")
-go("チェック: 音声の無い行", "check_row", 3, df, res)
-go("書き出し: 出力先が空", "export_all", df, "", want=str(OUT))
-go("書き出し: 使えない出力先", "export_all", df, "Z:/無い?*/x", want="出力先")
-go("書き出し: 台本が消えている", "export_all", None, str(OUT))
-go("書き出し: 短い台本に替えた後", "export_all", df.iloc[:1], str(OUT))
-go("結果の保存: 出力先が空", "save_result_table", res, "", want=str(OUT))
-keep = pd.DataFrame.to_excel
+print("== 設定 ==")
+go("ダウンロード: 未選択", "download_selected_model", None, want="選択")
 
 
 def locked(*a, **k):
-    raise PermissionError(13, "Permission denied", "x.xlsx")
+    raise PermissionError(13, "Permission denied", "x")
 
 
-pd.DataFrame.to_excel = locked
-go("結果の保存: Excel で開いている", "save_result_table", res, str(OUT), want="Excel")
-from batch.state import speech_check_cache  # noqa: E402
-speech_check_cache[0] = ("❌ 違う", "x", "")
-go("NG行: Excel で開いている", "_export_ng", df, str(OUT), want="Excel")
-pd.DataFrame.to_excel = keep
-go("NG行: 出力先が空", "_export_ng", df, "", want="エクスポート")
-go("NG行: 台本が消えている", "_export_ng", None, str(OUT))
-speech_check_cache.clear()
-go("NG行: チェックなし", "_export_ng", df, str(OUT))
-go("NGレポート: チェックなし", "_show_ng_report")
-ok("作業フォルダの直下に書かない", not (ROOT / "generation_result.xlsx").exists() and not (ROOT / "a1.wav").exists())
-
-print("== 設定 ==")
-go("ダウンロード: 未選択", "download_selected_model", None, want="選択")
 studio.mcat.download_model = locked
 go("ダウンロード: 失敗", "download_selected_model", "a/b", want="できませんでした")
 go("使用: 未選択", "use_selected_model", None, want="選択")
@@ -294,13 +217,20 @@ api("お手本の無い声", lambda: sy.synth({"voice": "お手本なし", "text
 api("空の CSV", lambda: sp.parse_table("a.csv", b""), "中身")
 api("壊れた Excel", lambda: sp.parse_table("a.xlsx", b"x"), "開けません")
 api("セリフの列が無い CSV", lambda: sp.parse_table("a.csv", "名前\n太郎\n".encode()), "「セリフ」")
+book = io.BytesIO()
+pd.DataFrame([["1", "太郎", "001", "やあ", None, None], [None, None, "a2", "おーい", None, "小声で"], ["3", "花子", "a3", None, None, None]],
+             columns=["ID", "キャラ(性格)", "ファイル名", "セリフ", "感情", "指示"]).to_excel(book, index=False)
+rows = sp.parse_table("大文字.XLSX", book.getvalue())
+ok("Excel の空欄を nan / None と読まない。空欄の役は上と同じ、セリフの無い行は飛ばす",
+   [(x["char"], x["file"], x["text"], x["emo"], x["style"]) for x in rows] == [("太郎", "001", "やあ", "", ""), ("太郎", "a2", "おーい", "", "小声で")], rows)
+rows = sp.parse_table("g.csv", "キャラ,性格,ファイル名,セリフ,セリフ(英語)\n1,元気,a,こんにちは,hi\n".encode())
+ok("似た列が 2 つある時は左の列を使う", [(x["char"], x["text"]) for x in rows] == [("1", "こんにちは")], rows)
 
 print("== 読み上げ係が止まっている時 ==")
 srv.shutdown()
 srv.server_close()
 for n, fn, a in (("デザイン", "_gen_design", ("Japanese", "低い声", TEXT, 1)), ("クローン", "_gen_clone", (REF, "", "Japanese", TEXT, 1.0, 0.0)),
-                 ("試聴", "_tune_test", ("noa", 0.3, 42, 1.0, 0.0, TEXT, "")), ("一括", "run_batch_generation", (df, {"太郎": "noa"}, False)),
-                 ("再生成", "regenerate_row", (0, df, {"太郎": "noa"}, res))):
+                 ("試聴", "_tune_test", ("noa", 0.3, 42, 1.0, 0.0, TEXT, ""))):
     go(n, fn, *a, want="トレイの NoaTTS を起動")
 
 shutil.rmtree(TMP, ignore_errors=True)

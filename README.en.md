@@ -105,23 +105,26 @@ flowchart LR
 
 **How** (Voice Studio → "A. Voice Design" tab. The app's screen is in Japanese; the original labels are shown in parentheses)
 
-1. Write the voice description. Make the **test sentence 4–10 seconds long when spoken** (this audio becomes the clone's reference).
+1. Write the voice description. The test sentence can stay short.
 2. Set the number of samples to **5** and press the generate button (サンプル生成). Listen to the samples (each with a different `seed=…`) and pick the one closest to what you imagined. Rough-sounding voices are regenerated automatically (up to 3 times per sample); if one stays rough, it is marked "⚠ ザラザラかも" (may sound rough). If every sample is marked, change the wording of the description. The check is automatic and can miss some.
-3. Choose it with "sample number to save" (保存サンプル番号) and name the card in "clone card name" (クローンカード名; empty = "<name>_clone").
-4. Press **"Save as clone card" (クローンカードとして保存)**.
+3. Choose it with "sample number to save" (保存サンプル番号).
+4. Press **"Make a reference for cloning" (クローン用のお手本を作る)**. Three references appear on the right, each reading a sentence of about 7 seconds in that voice. Listen and choose one under カードのお手本にする音声. If the sample is already 3 seconds or longer, you can skip this and keep サンプルのまま (use the sample as is).
+5. Name the card in "clone card name" (クローンカード名; empty = "<name>_clone") and press **"Save as clone card" (クローンカードとして保存)**.
 
 **What is carried over automatically**
 
 | Made in Voice Design | In the clone card |
 |---|---|
-| Audio of the chosen sample | Reference audio (leading/trailing silence is trimmed) |
-| The test sentence used to make it | Transcript of the reference audio |
-| The sample's seed | The card's seed |
+| Audio of the chosen reference (or sample) | Reference audio (leading/trailing silence is trimmed) |
+| The sentence used to make it | Transcript of the reference audio |
+| The seed used to make it | The card's seed |
 
 v5 uses the reference audio as is, so the card is ready for read-aloud right after saving.
 
 **Notes**
-- Aim for a reference of **3–10 seconds**. Outside that range you get a warning (the card is still saved; changing the test sentence length and regenerating makes it steadier).
+- Aim for a reference of **3–10 seconds**. Outside that range you get a warning (the card is still saved). Change the length of the reference sentence (お手本の文) and make it again.
+- The reference imitates the sample, so its voice differs slightly from the original sample.
+- Once you have settled on a voice, do not lengthen the test sentence and regenerate from the description: even with the same seed it can become a different voice. Make a reference instead.
 - If a card with the same name exists, it is **not overwritten by default**. Tick "allow overwriting a card of the same name" (同名カードがあれば上書きを許可) to replace it. If saving fails, the original card is restored, and the tick is cleared after every save.
 - The **reference audio** decides the voice quality. The clone's seed only fixes the intonation jitter, so carrying over the seed does not by itself decide the timbre.
 
@@ -131,14 +134,13 @@ You can also do it by hand: download the sample, put it into "Reference audio" o
 Just **press a delivery button** such as "crying", "whispering" or "quiet anger" to **change the delivery while the voice stays the same** ([delivery](#emotion-emoji)). Each button inserts a Japanese sentence describing how the voice sounds, so you can also write your own.
 Crying, anger, a stifled chuckle, whispering, fast talking, and more. Give your characters' lines real expression.
 
-### 📄 Turn a whole script into audio (batch line generation)
-Load a **CSV/Excel script**, assign a voice to each character, and **generate everything at once**.
-Great for producing material for videos, games, voice dramas, and audio readings. No more exporting lines one at a time.
+### 📄 Turn a script into audio, listening line by line
+Paste text or load a **CSV/Excel script**, choose a voice for each role, and **generate everything at once**. Redo only the lines you don't like.
 
-![Batch generation](assets/screenshots/batch-generate.png)
+![Script page](assets/screenshots/script-page.png)
 
-> After generating, check each line's duration / voice-quality / transcription and re-generate only the failed lines.
-> ![Results and checks](assets/screenshots/batch-result.png)
+> You can also switch to a spreadsheet-like table (表). See [Script page](#script).
+> ![Script page, table view](assets/screenshots/script-sheet.png)
 
 ### 🔔 Make your voice a resident "read-aloud assistant"
 It stays resident in the system tray and reads aloud the moment you send it text. Handy for things like task-completion notifications.
@@ -197,7 +199,7 @@ EOF
 Both read-aloud and Voice Studio generate with [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5.
 
 - **Fast** — read-aloud uses the official fast model [Irodori-TTS-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF). One sentence took 0.7–1.1 s (measured on an RTX 5090).
-- **One shared model** — generation in Voice Studio (cloning, previews, tuning and batch script generation) is handled by the read-aloud daemon. It uses the same model, so VRAM does not grow. In exchange, **the daemon must be running when you use Voice Studio too** (launching from the tray starts both).
+- **One shared model** — generation in Voice Studio (cloning, previews, tuning and scripts) is handled by the read-aloud daemon. It uses the same model, so VRAM does not grow. In exchange, **the daemon must be running when you use Voice Studio too** (launching from the tray starts both).
 - **Voice Design** — only when designing a voice from a description, the original model [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) is loaded (the fast model cannot read voice descriptions). The first time takes about a minute (≈4.5 GB download plus loading), and it uses about 4.5 GB of extra VRAM while in use. It is unloaded automatically 3 minutes after its last use.
 - **Reading designed voices** — the fast model reads a designed voice using the card's sample audio (`sample.wav`) as the reference. Designed voices without a sample cannot be read.
 - **Delivery** — a Japanese sentence describing how the voice sounds (Style caption) changes the delivery. v5 does not use emojis for control, so NoaTTS removes emotion emojis from the text and passes a similar sentence instead ([delivery](#emotion-emoji)).
@@ -216,7 +218,7 @@ Both read-aloud and Voice Studio generate with [Irodori-TTS](https://github.com/
 | **Hear AI replies and "task done" messages** | [Just paste a text into your AI](#ai). You know it is done without watching the screen |
 | **Know when a long job ends** (video export, build, download...) | Add [one read-aloud line](#http-api) at the end of your script |
 | **Narration for videos** | In the "台本" (script) tab of Voice Studio, listen line by line and redo only the lines you don't like |
-| **Placeholder voices for games and audio dramas** | Write a file name for each line in an Excel script and export everything with [batch line generation](#batch) |
+| **Placeholder voices for games and audio dramas** | Write a file name for each line in an Excel script and export everything from the [script page](#script) |
 | **Proofread your own writing** | Paste it into "テスト読み上げ" (test read) in the tray's "読み上げ設定" (settings) and listen. Awkward sentences and typos stand out |
 | **Create a voice for an original character** | Get ideas with "🎲 説明を作る" in Voice Design, then [fix the voice as a clone card](#design-to-clone) |
 | **Replace the voice of apps that use OpenAI's speech API** | [Point the app at NoaTTS](#http-api) (only for apps that let you change the base URL) |
@@ -279,8 +281,9 @@ If you find a fun use, please tell us in [Issues](https://github.com/cutetora/No
 >
 > | Usage | VRAM |
 > |---|---|
-> | Reading aloud (including cloning, previews and batch generation in Voice Studio) | **about 3.6GB** |
+> | Reading aloud (including cloning, previews and scripts in Voice Studio) | **about 3.6GB** |
 > | + while Voice Design is in use (original model) | + about 4.5GB (unloaded automatically after 3 minutes unused) |
+> | + during the [listening check](#script) (Whisper) | + about 2.2GB (unloaded automatically after 3 minutes unused) |
 >
 > The first-time setup (including `setup.bat`) auto-detects CUDA and installs the matching PyTorch (cu128 / cu126; older GPUs such as the GTX 10 series get cu126).
 
@@ -503,32 +506,43 @@ When text sent to `/say` and similar endpoints contains the emojis below, NoaTTS
 
 ---
 
+<a id="script"></a>
 <a id="batch"></a>
 
-## Batch line generation
+## Script page
 
-Load a script (CSV / Excel), assign a voice to each character that appears, and generate audio files all at once (for creating lines for videos, games, etc.). The character⇔voice assignments can be saved as a **preset** to `presets/<name>.json` and recalled. You operate this from the "Batch line generation" tab in the Web UI.
+Open it from the "台本" (script) tab of Voice Studio. Load a script, choose a voice for each role, and generate all the audio files (for videos, games, etc.).
 
-Sample scripts (with filled-in examples): [sample_script.xlsx](sample_script.xlsx) (Excel · recommended) / [sample_script.csv](sample_script.csv) (CSV). Both can also be opened in Google Sheets. Pressing the "Create template" button loads this sample straight into the line table on the spot, so you can edit it and "Overwrite save" directly (downloading is also possible).
+1. **Add a script** — paste lines such as `ノア「やっほー」` or `ノア：やっほー` with 貼り付けて作る, or open a CSV / Excel file with ファイルを開く. 見本 loads a ready-made sample
+2. **Choose voices** — pick a voice for each role under 配役 on the left. Role and voice pairs are remembered, so the same role name gets the same voice in your next script
+3. **Set the delivery** — select a line and press the buttons on the right. You can also change the delivery partway through a line
+4. **Generate** — the button at the bottom right makes all the remaining lines. For a line you don't like, use 録り直す (retake) or 3 本作って選ぶ (make 3 and choose). Earlier takes are kept, so you can go back at any time
+5. **Export** — 書き出す writes one WAV per line and `台本.csv` to `output/<script name>/`. You can open that CSV again later
+
+The script is saved automatically, but only one script is kept. Export it before opening another.
+
+Sample scripts (with filled-in examples): [sample_script.xlsx](sample_script.xlsx) (Excel · recommended) / [sample_script.csv](sample_script.csv) (CSV). Both can also be opened in Google Sheets.
 
 Script columns (any order · auto-recognized by header name):
 
 | Column | Required | Description |
 |---|---|---|
-| `ID` | ○ | Sequential number. Starting it with `■` turns it into a separator heading row excluded from generation |
-| `キャラ(性格)` (character (personality)) | ○ | Describe the voice's personality in prose. Characters with the **same string** are assigned the same voice |
-| `ファイル名` (filename) | ○ | Output WAV name. Half-width alphanumerics and `_ - .` recommended (full-width characters and symbols are stripped) |
-| `セリフ` (line) | ○ | The body text to read aloud |
-| `セリフ仮名` (line kana) | | Override only words whose reading is uncertain, with kana (optional) |
+| `セリフ` (line) | ○ | The text to read aloud |
+| `キャラ(性格)` (character) | | The role name. Lines with the **same string** belong to the same role and use the same voice. If blank, the role above is used |
+| `ファイル名` (filename) | | Name of the exported WAV. If blank, it is made from the line number and text. Symbols other than `_` and `-` are removed |
+| `セリフ仮名` (line kana) | | Only when a reading is wrong: write the whole line in kana |
 | `感情` (emotion) | | Emotion (optional). A single character (喜 / 怒 / 哀 / 楽) is accepted but barely changes the voice. A sentence that also says how the voice sounds works much better, e.g. `泣きながら、声を震わせて話している` ("crying, with a trembling voice") |
 | `Qwen3TTSシステムプロンプト` (Qwen3 TTS system prompt) | | Instructions for the manner of speaking and tone (optional), e.g. `耳元で囁くように、ひそひそ声で話している` ("whispering close to the ear"). Joined with the voice card's default emotion and the `感情` column, and passed to v5 as the Style caption. Works for both cloned and designed voices (the column name is kept from v1 for existing scripts) |
-| `おすすめ` (recommended) | | Put `★` to mark it as a candidate. The count is tallied on load |
+| `おすすめ` (recommended) | | Put `★` to mark the line as a candidate. The 採用候補 tab shows only those lines |
+| `ID` | | Not used. A row whose leftmost cell starts with `■` is skipped as a separator heading |
 
-### Automatic post-generation check (bonus feature)
+### Listening check (聞き取りチェック)
 
-It **matches the lines with Whisper** against the generated audio and also checks the **voice's gender (F0)**. Lines that fail are automatically **retried up to 3 times** with a different seed. It also supports generating **only `★` rows**, a ⚠️ warning when a single line is too long, per-line regeneration, and an NG report (`ng_report.txt` / Excel export of the failing rows).
+Turn on 聞き取りチェック at the bottom right before generating, and each result is **transcribed with Whisper and compared with the line**. If they differ a lot, the line is **made again with a different seed, up to 3 takes**, and lines that still differ are flagged under 直す (fix). The transcription appears under each line. Turn it on later to check audio you already have.
 
-> ⚠️ **This check is not perfect.** Whisper's transcription and the F0 judgment can be wrong — it may flag correct audio as NG, or vice versa. **Use it only as a rough guide** and confirm the final selection with your ears.
+- It finds **large differences**: different words, audio cut off partway, repeated phrases, or no voice
+- ⚠️ **It misses almost all misread kanji**, because Whisper writes down the kanji that makes sense. It can also flag correct audio. Make the final check with your ears
+- The first use downloads about 1.6 GB. It uses about 2.2 GB more VRAM while running. After 3 minutes without use, all but about 0.5 GB is freed (the rest when you close Voice Studio)
 
 ---
 
@@ -556,14 +570,14 @@ The code is organized into packages by feature. The entry points and the setting
 
 ```
 engine/   TTS synthesis core (irodori_v5_engine, remote_v5_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils)
-voice/    Voice management (voice_manager, voice_creation, preset_manager)
+voice/    Voice management (voice_manager, voice_creation, random_desc)
 ui/       Voice Studio UI parts (mascot, ui_voice_create/)
 daemon/   Read-aloud daemon
-batch/    Batch line generation
+script_page/ Script page (server, synth, listen = listening check, web/)
 conf/     Settings & reading dictionary (settings.json※ / settings.default.json / reading_dict.json)
 tests/    Tests
 logs/     Run logs (daemon.log = output of the read-aloud daemon; not tracked by git)
-assets/ docs/ voices/ presets/   Assets & data
+assets/ docs/ voices/   Assets & data
 ```
 
 The `.py` files directly at the root are the entry points (`app.py` / `tray.py` / `noa_tts_daemon.py` / `noa_launcher.py` / `tts_api_window.py` / `webview_window.py` / `download_models.py`) and the foundation referenced throughout (`config.py`). The `bat` files and `NoaTTS.exe` launch these by filename, so they haven't been moved.

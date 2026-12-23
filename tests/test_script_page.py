@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import tempfile
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -19,8 +20,9 @@ from starlette.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import script_page  # noqa: E402
-from engine.remote_v5_engine import DaemonUnavailable  # noqa: E402
-from script_page import server, synth  # noqa: E402
+from engine.remote_v5_engine import DaemonUnavailable, RemoteV5Engine  # noqa: E402
+from engine.say_error import UserError  # noqa: E402
+from script_page import listen, server, synth  # noqa: E402
 from voice import voice_trash  # noqa: E402
 from voice.voice_manager import VoiceConfig, VoiceManager  # noqa: E402
 
@@ -115,6 +117,18 @@ eng.down = False
 check("daemon が無い時の知らせ (画面は「繋がりません」で見分ける)", r3.status_code == 400 and "繋がりません" in r3.json()["error"], r3.text)
 check("トレイの印は必ず戻る", synth.mark_generating.call_args.args == (False,) and synth._running == 0)
 
+with mock.patch.object(listen, "hear", lambda p: "明日は晴れです") as _:
+    got = [post("check", {"take": r["id"], "texts": t}).json() for t in (["明日は、晴れです。"], ["今日は雨だった。"], ["漢字の違う読み", "あしたははれです"])]
+check("聞き取りチェック: 合う / 違う / 読みのほうに合う", [g["ng"] for g in got] == ["", "違うかも", ""] and got[0]["heard"] == "明日は晴れです", got)
+with mock.patch.object(listen, "hear", mock.Mock(side_effect=UserError("聞き取り用の Whisper を読み込めませんでした"))):
+    e = post("check", {"take": r["id"], "texts": ["あ"]})
+check("聞き取れない時は理由を返し、トレイの印も戻る", e.status_code == 400 and "Whisper" in e.json()["error"] and synth._running == 0, e.text)
+check("無いテイクは断る", post("check", {"take": "0" * 16}).status_code == 404)
+JUDGE = [("", "うん。", "無音かも"), ("やあやあやあ", "やあ。", "繰り返しかも"), ("ご視聴ありがとうございました", "うん。", "余計な声かも"), ("大変冷蔵庫の", "たいへん！ 冷蔵庫のケーキが、なくなってる！", "違うかも"),
+         ("森の奥に誰も住んでいない小屋がありました", "もりのおくに、だれもすんでいないこやがありました。", ""), ("もうダメお腹痛い", "もうだめ、おなか痛い！", ""), ("え?", "えっ？", ""), ("あ", "……", "")]
+bad = [(h, t, listen.differs(h, t)) for h, t, w in JUDGE if listen.differs(h, t) != w]
+check("聞き取りの判定 (実際に Whisper が書いた文)", not bad, bad)
+
 check("保存", post("state", {"title": "あ", "rev": 0}).json() == {"rev": 1} and post("state", {"title": "い", "rev": 1}).json() == {"rev": 2})
 old = post("state", {"title": "古い窓", "rev": 1})
 check("古い窓からの上書きは断る", old.status_code == 409 and c.get("/script/api/boot").json()["state"]["title"] == "い")
@@ -127,6 +141,15 @@ pd.DataFrame([{"役": "リコ", "セリフ": "やあ"}]).to_excel(book, index=Fa
 check("Excel", parse("a.xlsx", book.getvalue())[0]["text"] == "やあ")
 sample = Path(__file__).resolve().parents[1] / "sample_script.csv"
 check("同梱の見本", len(parse("s.csv", sample.read_bytes())) > 0)
+
+err = urllib.error.HTTPError("http://x", 500, "e", None, io.BytesIO(json.dumps({"error": "synthesis failed: style row 0: 274 tokens outside [1,256]; truncation is disabled"}).encode()))
+with mock.patch("urllib.request.urlopen", side_effect=err):
+    try:
+        RemoteV5Engine()._synth("あ", style_caption="長い")
+        msg = ""
+    except UserError as e:
+        msg = str(e)
+check("長すぎる指示は日本語で伝える", "話し方の指示が長すぎます (274 トークン" in msg, msg)
 
 src = (script_page.server.WEB / "samples.js").read_text(encoding="utf-8")
 labels = {t["label"] for g in json.loads((script_page.server.WEB / "palette.json").read_text(encoding="utf-8")) for t in g["chips"]}
