@@ -101,6 +101,8 @@ class RemoteV5Engine:
                               num_samples: int = 1, seed: int = -1):
         """声の説明 (instruct) から作る。daemon が v5 の元モデルをその時だけ読み込む
         (初回は取得と読み込みで数十秒〜数分)。返り値は [((wav, sr), seed), ...]。"""
+        if not (instruct or "").strip():
+            raise ValueError("声の説明が空です。どんな声かを文で書いてください (例: 高めの声で可愛い感じの少女)")
         results = []
         for _ in range(int(num_samples)):
             s = self._seed(seed)

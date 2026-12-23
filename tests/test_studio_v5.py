@@ -26,7 +26,7 @@ def run(name, fn, ok):
 nop = lambda *a, **k: None  # noqa: E731
 run("ボイスデザイン作成 x2", lambda: vcr.gen_voice_design("Japanese", "明るく元気な声の若い女性。",
                                                        "こんにちは、新しい声です。", 2, progress=nop),
-    lambda o: len(o[0]) == 2 and len(o[1]) == 2)
+    lambda o: len(o[0]) == 2 and len(o[1]) == 2 and len(o[2]) == 2)
 noa = ec.vm.load_voice("noa")
 run("クローン作成", lambda: vcr.gen_voice_clone(noa.ref_audio_path, "", "Japanese", "クローンのテストです。", progress=nop),
     lambda o: len(o[0]) == 1)
