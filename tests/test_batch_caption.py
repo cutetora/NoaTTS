@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from batch import checks, generation, results  # noqa: E402
 from batch.state import SCRIPT_COLUMNS, generation_context, speech_check_cache  # noqa: E402
 from engine.remote_v5_engine import RemoteV5Engine  # noqa: E402
+from engine.say_error import UserError  # noqa: E402
 
 res = []
 
@@ -94,7 +95,7 @@ with mock.patch("urllib.request.urlopen", side_effect=err):
     try:
         RemoteV5Engine()._synth("あ", style_caption="長い")
         msg = ""
-    except RuntimeError as e:
+    except UserError as e:
         msg = str(e)
 check("長すぎる指示は日本語で伝える", "話し方の指示が長すぎます (274 トークン" in msg, msg)
 

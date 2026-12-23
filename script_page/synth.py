@@ -23,6 +23,8 @@ _touched: set[str] = set()
 
 
 def load_card(name: str):
+    if not name:
+        raise ValueError("ボイスが選ばれていません")
     if name not in {d.name for d in vm.voices_dir.iterdir()}:
         raise ValueError(f"ボイス '{name}' が見つかりません")
     return vm.load_voice(name)

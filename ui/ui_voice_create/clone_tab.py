@@ -2,13 +2,15 @@
 import gradio as gr
 
 from engine.audio_utils import trim_interior_pauses, adjust_speed
-from voice.voice_creation import gen_voice_clone, remove_bgm, save_voice_action
+from engine.say_error import num
+from voice.voice_creation import TEST_TEXT, gen_voice_clone, remove_bgm, save_voice_action
 
 
 def build_clone_tab():
     # ── B. VoiceClone ──
     with gr.Tab("B. ボイスクローン", elem_id="tut-tab-clone"):
         vc_audios = gr.State([])
+        vc_used_ref = gr.State("")   # 作った時の参照音声。保存の前に欄を空にされても、これを使う
         with gr.Row():
             # 左カラム: 入力・操作・保存
             with gr.Column(scale=1):
@@ -17,7 +19,7 @@ def build_clone_tab():
                 vc_bgm_btn = gr.Button("BGM除去 (Demucs)", elem_id="tut-bgm-btn")
                 # Irodori は書き起こしを使わない (参照音声だけでまねる)。カードの ref_text 欄のために残して隠す
                 vc_ref_text = gr.Textbox(label="参照音声の書き起こし", visible=False)
-                vc_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。")
+                vc_text = gr.Textbox(label="テスト文", value=TEST_TEXT)
                 with gr.Row():
                     vc_speed = gr.Slider(0.7, 1.5, value=1.0, step=0.05, label="試聴用 話速", info="1.0=等倍")
                     vc_max_pause = gr.Slider(0.0, 1.0, value=0.0, step=0.05, label="ポーズ上限秒", info="0=無効")
@@ -55,22 +57,23 @@ def build_clone_tab():
         )
 
         def _gen_clone(ref_path, ref_txt, lang, text, speed, max_pause):
+            speed, max_pause = num(speed, 1.0) or 1.0, num(max_pause, 0.0)
             results, msg = gen_voice_clone(ref_path, ref_txt, lang, text)
             if results:
                 sr, wav = results[0]
-                if float(max_pause) > 0:
-                    wav = trim_interior_pauses(wav, sr, float(max_pause))
-                if float(speed) != 1.0:
-                    wav = adjust_speed(wav, sr, float(speed))
+                if max_pause > 0:
+                    wav = trim_interior_pauses(wav, sr, max_pause)
+                if speed != 1.0:
+                    wav = adjust_speed(wav, sr, speed)
                 results = [(sr, wav)]
-                msg = f"{msg} | speed={float(speed)}x, max_pause={float(max_pause)}s"
+                msg = f"{msg} | 話速 {speed}倍、ポーズ上限 {max_pause}秒"
             audio_out = results[0] if results else None
-            return results, msg, audio_out
+            return results, msg, audio_out, ref_path if results else ""
 
         vc_btn.click(
             _gen_clone,
             inputs=[vc_ref_audio, vc_ref_text, vc_lang, vc_text, vc_speed, vc_max_pause],
-            outputs=[vc_audios, vc_status, vc_result_audio],
+            outputs=[vc_audios, vc_status, vc_result_audio, vc_used_ref],
         )
 
         def _save_clone(name, audios, ref_path, ref_txt, lang, speed, max_pause):
@@ -78,12 +81,12 @@ def build_clone_tab():
                 return "先にクローンを生成してください", gr.update()
             return save_voice_action(
                 name, "clone", lang, "", "", ref_path, ref_txt, audios[0],
-                speed=float(speed), max_pause_sec=float(max_pause),
+                speed=speed, max_pause_sec=max_pause,
             )
 
         vc_save_btn.click(
             _save_clone,
-            inputs=[vc_save_name, vc_audios, vc_ref_audio, vc_ref_text, vc_lang, vc_speed, vc_max_pause],
+            inputs=[vc_save_name, vc_audios, vc_used_ref, vc_ref_text, vc_lang, vc_speed, vc_max_pause],
             outputs=[vc_save_status, gr.State()],
         )
     return vc_ref_text

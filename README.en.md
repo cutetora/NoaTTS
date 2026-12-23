@@ -56,6 +56,10 @@ See [CHANGELOG.md](CHANGELOG.md) and [Releases](https://github.com/cutetora/NoaT
 
 ## 🔊 Hear it first (audio samples · click to play)
 
+🎀 **Noa** — a bright, cheerful support character (press ▶)
+
+https://github.com/user-attachments/assets/a0c556e4-ef7d-4d99-a997-6905e4ffd74f
+
 | Sample | Description |
 |---|---|
 | 🎀 **Female · standard** | [Noa's voice](assets/screenshots/samples/01_standard_noa.mp3?raw=1) — a bright, cheerful support character |
@@ -145,6 +149,48 @@ Other apps and scripts can call it too (**[OpenAI TTS API compatible](#http-api)
 > Test read-aloud, the delivery buttons, and API usage are all on this screen.
 > ![Test read-aloud and API](assets/screenshots/tts-api.png)
 
+<a id="ai"></a>
+
+### 🤖 Let Claude, GPT and other AIs speak
+Paste the text below into your AI and it will **read the key point of each reply aloud in the voice you selected**. Handy for hearing when a task is done.
+
+1. Keep NoaTTS running in the tray.
+2. Copy the text below and send it to your AI (you can also copy it from "🤖 AI連携" in the tray's right-click menu or the "AI連携" tab in Voice Studio). It is in Japanese because NoaTTS speaks Japanese; AIs understand it as it is.
+3. If the AI asks for permission to run a command, check that it goes to `127.0.0.1` (your own PC) and allow it.
+4. When you hear 「つながりました」 ("connected"), you are done.
+
+```text
+あなたの返事を、このパソコンの読み上げソフト NoaTTS で声に出してください。
+
+【いつ】返事を書き終える直前に 1 回だけ。作業が終わった時、失敗した時、私に質問がある時は必ず読み上げる。
+【何を】要点だけを、話し言葉の日本語で 1〜2 文（60 字くらいまで）。コード・URL・ファイル名・記号は入れない。パスワードや個人情報は読み上げない。
+【どうやって】使えるほうのコマンドを 1 つ実行する。「読み上げる文」の所だけ書き換える。
+
+PowerShell の場合:
+Invoke-RestMethod -Uri 'http://127.0.0.1:7870/say' -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes((@{text='読み上げる文'} | ConvertTo-Json)))
+
+Git Bash の場合:
+curl -s -X POST http://127.0.0.1:7870/say --data-binary @- <<'EOF'
+読み上げる文
+EOF
+
+【話し方】変えたい時だけ、PowerShell の @{ } の中に caption='明るく弾んだ声で、楽しそうに話している。' のように、声の様子を文で足す（; で区切る）。
+【つながらない時】ok が true なら成功。失敗したら何度も試さず、文字の返事だけを続けて「NoaTTS につながらない」と 1 回だけ書く。NoaTTS を勝手に起動・停止しない。
+
+まず「つながりました」と読み上げて、聞こえたかを私に聞いてください。
+```
+
+| AI | Works? | Where to save the text so it always speaks |
+|---|---|---|
+| Claude Code | Yes | `CLAUDE.md` |
+| Codex (GPT) | Yes | `AGENTS.md` |
+| Gemini CLI | Yes | `GEMINI.md` |
+| Cursor and other AIs that can run commands on your PC | Yes | Their own rules settings |
+| ChatGPT / Claude / Gemini in a browser or on a phone | No | They cannot reach NoaTTS on your PC |
+
+> 💡 Codex may run with network access blocked. If it does not speak, allow it to send to `127.0.0.1:7870`.
+> Apps that let you choose the OpenAI API for speech can simply [change the base URL](#http-api) instead.
+
 <a id="irodori-v5"></a>
 
 ### ⚡ Irodori-TTS v5 (v2.0.0+)
@@ -156,6 +202,47 @@ Both read-aloud and Voice Studio generate with [Irodori-TTS](https://github.com/
 - **Reading designed voices** — the fast model reads a designed voice using the card's sample audio (`sample.wav`) as the reference. Designed voices without a sample cannot be read.
 - **Delivery** — a Japanese sentence describing how the voice sounds (Style caption) changes the delivery. v5 does not use emojis for control, so NoaTTS removes emotion emojis from the text and passes a similar sentence instead ([delivery](#emotion-emoji)).
 - Japanese only. v5 audio carries the upstream default watermark (SilentCipher).
+
+---
+
+<a id="use-cases"></a>
+
+## Use cases and tips
+
+### What you can use it for
+
+| Use | How |
+|---|---|
+| **Hear AI replies and "task done" messages** | [Just paste a text into your AI](#ai). You know it is done without watching the screen |
+| **Know when a long job ends** (video export, build, download...) | Add [one read-aloud line](#http-api) at the end of your script |
+| **Narration for videos** | In the "台本" (script) tab of Voice Studio, listen line by line and redo only the lines you don't like |
+| **Placeholder voices for games and audio dramas** | Write a file name for each line in an Excel script and export everything with [batch line generation](#batch) |
+| **Proofread your own writing** | Paste it into "テスト読み上げ" (test read) in the tray's "読み上げ設定" (settings) and listen. Awkward sentences and typos stand out |
+| **Create a voice for an original character** | Get ideas with "🎲 説明を作る" in Voice Design, then [fix the voice as a clone card](#design-to-clone) |
+| **Replace the voice of apps that use OpenAI's speech API** | [Point the app at NoaTTS](#http-api) (only for apps that let you change the base URL) |
+
+### Tips
+
+- **Fix your voice as a clone card.** Voice Design gives a different voice each time. Fix the one you like, and every line uses the same voice.
+- **Use a 3-10 second reference with one speaker.** The less music, noise and echo, the closer the result.
+- **Start with the delivery buttons.** Press "囁く" (whisper), "静かな怒り" (quiet anger) and so on, then add your own words only where needed.
+- **Fix misreadings with hiragana or the reading dictionary.** Put names you use often in `conf/reading_dict.json`.
+- **Offload the model before gaming or image generation.** Free the VRAM from the tray and bring the model back when you need it.
+
+### What might be possible
+
+> These are ideas. **We have not tested them, so they may not work.** Some need other software or your own code.
+
+- **Reading out stream comments** — send comments to the read-aloud API from a tool that can fetch them
+- **A voice for your own AI character** — read a chat AI's replies in a different voice per character
+- **Conversations between AIs** — give several AIs different voices and let them talk
+- **Speaking in voice chat or VR** — route the audio to a microphone input with a virtual audio device
+- **Spoken reminders and sensor alerts** — announce times and events from Task Scheduler or home automation tools
+- **Listening material for study** — turn sentences or questions you want to learn into audio in bulk
+
+If you find a fun use, please tell us in [Issues](https://github.com/cutetora/NoaTTS/issues).
+
+> ⚠️ Get permission before imitating a real person's voice. Check the license section before publishing or commercial use.
 
 ---
 
@@ -415,6 +502,8 @@ When text sent to `/say` and similar endpoints contains the emojis below, NoaTTS
 > v5 does not use emojis for control. NoaTTS removes the emojis and passes them as a Japanese instruction (Style caption) with the same meaning as the table above (repeating the same emoji counts only once). In listening comparisons, laughter and anger did not come through clearly.
 
 ---
+
+<a id="batch"></a>
 
 ## Batch line generation
 

@@ -21,6 +21,8 @@ from pathlib import Path
 import pystray
 from PIL import Image
 
+from engine.ai_prompt import ai_prompt, copy_text
+
 ROOT = Path(__file__).parent
 ASSETS = ROOT / "assets"
 STATE_FILE = ASSETS / "_state.txt"
@@ -160,11 +162,15 @@ def open_tts_settings(icon=None, item=None):
     """読み上げソフトの設定ウィンドウを開く (pywebviewネイティブウィンドウ)。
     ボイス選択・話速・自動読み上げトグル・daemon起動停止・テストを一括操作。
     daemonの起動/停止は tts_api_window.py 側 (Apiクラス) が面倒を見る。"""
+    _spawn_tts_window()
+
+
+def _spawn_tts_window(*args):
     creationflags = 0
     if os.name == "nt":
         creationflags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
     proc = subprocess.Popen(
-        [PYTHON_EXE, str(TTS_API_WINDOW_SCRIPT)],
+        [PYTHON_EXE, str(TTS_API_WINDOW_SCRIPT), *args],
         cwd=str(ROOT),
         creationflags=creationflags,
     )
@@ -173,6 +179,21 @@ def open_tts_settings(icon=None, item=None):
     procs = state.setdefault("tts_window_procs", [])
     procs[:] = [p for p in procs if p.poll() is None]
     procs.append(proc)
+
+
+def copy_ai_prompt(icon=None, item=None):
+    try:
+        copy_text(ai_prompt())
+    except Exception as e:
+        print(f"[tray] AI に貼る文をコピーできない: {e}", flush=True)
+        _notify("もう一度押すか、「使い方を見る」の窓からコピーしてください。", "コピーできませんでした")
+        return
+    _notify("Claude Code や Codex に貼り付けて送ってください。「つながりました」と聞こえたら完成です。"
+            "ブラウザやスマホの AI では使えません。", "AI に貼る文をコピーしました")
+
+
+def open_ai_guide(icon=None, item=None):
+    _spawn_tts_window("--ai")
 
 
 def open_tts_api_browser(icon=None, item=None):
@@ -433,6 +454,10 @@ def build_menu():
         pystray.MenuItem("🌐 Voice Studio を開く", open_in_browser, default=True),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("🎤 ボイス選択", build_voice_submenu()),
+        pystray.MenuItem("🤖 AI連携 (Claude・GPT に喋らせる)", pystray.Menu(
+            pystray.MenuItem("📋 AI に貼る文をコピー", copy_ai_prompt),
+            pystray.MenuItem("📖 使い方を見る", open_ai_guide),
+        )),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(
             lambda item: "💤 モデル退避" if _daemon_check["alive"] else "▶️ モデル再ロード",

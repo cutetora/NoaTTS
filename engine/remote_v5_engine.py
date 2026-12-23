@@ -14,12 +14,14 @@ import urllib.request
 
 import numpy as np
 
+from engine.say_error import UserError
+
 # daemon と同じ規則でポートを決める (daemon/runtime.py の HTTP_PORT)
 _PORT = int(os.environ.get("NOATTS_HTTP_PORT") or 7870)
 _BASE = f"http://127.0.0.1:{_PORT}"
 
 
-class DaemonUnavailable(RuntimeError):
+class DaemonUnavailable(UserError):
     pass
 
 
@@ -50,7 +52,7 @@ class RemoteV5Engine:
         """daemon が v5 で立っているかを確かめる (モデルの読み込みは daemon がする)。"""
         h = self._health()
         if not h.get("ok"):
-            raise DaemonUnavailable("読み上げ daemon が起動していません。トレイから起動してください")
+            raise DaemonUnavailable("読み上げに繋がりません。トレイの NoaTTS を起動してください")
         if h.get("engine") != "v5":
             raise DaemonUnavailable("読み上げ daemon が v5 ではありません。トレイの「読み上げエンジン」を確認してください")
         return h
@@ -62,6 +64,9 @@ class RemoteV5Engine:
 
     def _synth(self, text: str, *, timeout: float = 300.0, **fields) -> tuple[np.ndarray, int]:
         import soundfile as sf
+        if fields.get("voice_type") == "clone" and not fields.get("ref_audio"):
+            # 参照なしで頼むと、エラーにならずに毎回ちがう声で読まれる
+            raise UserError("このボイスには参照音声がありません。「B. ボイスクローン」で作り直してください")
         body = json.dumps({"text": text, **fields}, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(self.base_url + "/synth", data=body, method="POST",
                                      headers={"Content-Type": "application/json; charset=utf-8"})
@@ -75,10 +80,23 @@ class RemoteV5Engine:
                 msg = ""
             m = re.search(r"style row \d+: (\d+) tokens outside \[1,(\d+)\]", msg)
             if m:
-                raise RuntimeError(f"話し方の指示が長すぎます ({m[1]} トークン。上限は {m[2]} で、日本語だと 400 字くらいです)。短くしてください") from None
-            raise RuntimeError(f"v5 の生成に失敗しました ({e.code}): {msg}") from None
+                raise UserError(f"話し方の指示が長すぎます ({m[1]} トークン。上限は {m[2]} で、日本語だと 400 字くらいです)。短くしてください") from None
+            print(f"[studio] /synth {e.code}: {msg}", flush=True)
+            msg = msg.removeprefix("synthesis failed: ")
+            if "is not an audio file" in msg:
+                raise UserError("参照音声を読めません。ファイルが消えたか、使えない形式です。wav か mp3 を入れてください") from None
+            if msg == "empty text":
+                raise UserError("読む文が空です。文を入れてください") from None
+            if fields.get("ref_audio") and re.search(r"audio|sndfile|decod|format", msg, re.I) and "CUDA" not in msg:
+                raise UserError("参照音声を読めません。壊れているか、使えない形式です。wav か mp3 を入れてください") from None
+            if "out of memory" in msg:
+                raise UserError("グラボのメモリが足りません。ほかのゲームやAIソフトを閉じてから、もう一度押してください") from None
+            if any("ぁ" <= c <= "ヿ" for c in msg):
+                raise UserError(msg) from None
+            raise UserError(f"声を作れませんでした。もう一度押してください（詳しい原因: {msg[:160] or e.code}）") from None
         except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
-            raise DaemonUnavailable(f"読み上げ daemon に繋がりません: {e}") from None
+            print(f"[studio] 読み上げに繋がらない: {e}", flush=True)
+            raise DaemonUnavailable("読み上げに繋がりません。トレイの NoaTTS を起動してください。起動した直後なら、少し待ってからもう一度押してください") from None
         wav, sr = sf.read(io.BytesIO(data), dtype="float32")
         if wav.ndim > 1:
             wav = wav.mean(axis=1)
@@ -102,7 +120,7 @@ class RemoteV5Engine:
         """声の説明 (instruct) から作る。daemon が v5 の元モデルをその時だけ読み込む
         (初回は取得と読み込みで数十秒〜数分)。返り値は [((wav, sr), seed), ...]。"""
         if not (instruct or "").strip():
-            raise ValueError("声の説明が空です。どんな声かを文で書いてください (例: 高めの声で可愛い感じの少女)")
+            raise UserError("声の説明が空です。どんな声かを文で書いてください (例: 高めの声で可愛い感じの少女)")
         results = []
         for _ in range(int(num_samples)):
             s = self._seed(seed)

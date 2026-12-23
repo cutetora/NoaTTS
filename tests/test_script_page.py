@@ -77,6 +77,8 @@ check("フォルダの外は出さない", all(c.get("/script/" + p).status_code
     "..%2fserver.py", "%2e%2e/server.py", "assets/..%2f..%2fconf/settings.json", "take/..%2fstate.wav")))
 check("ほかのサイトからは断る", post("state", {}, headers={"Origin": "http://evil.example"}).status_code == 403
       and c.get("/script/api/boot", headers={"Host": "evil.example:7860"}).status_code == 403)
+check("拡張機能が Origin を書き換えても、自分のページなら動く", c.get("/script/app.css", headers={"Origin": "https://ext.example", "Sec-Fetch-Site": "same-origin"}).status_code == 200
+      and post("state", {}, headers={"Origin": "https://ext.example", "Sec-Fetch-Site": "cross-site"}).status_code == 403)
 
 boot = c.get("/script/api/boot").json()
 check("声の一覧", [(v["name"], v["usable"]) for v in boot["voices"]] == [("empty", False), ("made", True), ("made2", True), ("soft", True)] and boot["state"] is None, boot["voices"])

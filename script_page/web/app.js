@@ -17,9 +17,10 @@ let look = 'a';
 const tone = c => { const i = c === '#c9bfd6' ? 8 : COLORS.indexOf(c); return TONES[look]?.[i] ?? c; };
 
 async function api(path, body, head) {
-  const r = await fetch('.' + path, body === undefined ? {} : { method: 'POST', headers: head || { 'Content-Type': 'application/json' }, body: head ? body : JSON.stringify(body) });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.status);
+  const r = await fetch('.' + path, body === undefined ? {} : { method: 'POST', headers: head || { 'Content-Type': 'application/json' }, body: head ? body : JSON.stringify(body) })
+    .catch(() => { throw new Error('Voice Studio に繋がりません。トレイの NoaTTS が動いているか見てね'); });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'うまくいきませんでした。もう一度試してね');
   return j;
 }
 

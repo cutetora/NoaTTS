@@ -3,6 +3,8 @@ import shutil
 from pathlib import Path
 from dataclasses import dataclass, asdict, field
 
+from engine.say_error import VoiceNotFound
+
 
 @dataclass
 class VoiceConfig:
@@ -84,6 +86,8 @@ class VoiceManager:
             if default_path.exists():
                 config_path.write_text(
                     default_path.read_text(encoding="utf-8"), encoding="utf-8")
+        if not config_path.exists():
+            raise VoiceNotFound(f"ボイス '{name}' が見つかりません。一覧を更新して、選び直してください")
         data = json.loads(config_path.read_text(encoding="utf-8"))
         vc = VoiceConfig(**{k: v for k, v in data.items() if k in VoiceConfig.__dataclass_fields__})
         # config.json に保存された絶対パスは別環境では壊れるため、ロード時に
@@ -152,5 +156,7 @@ class VoiceManager:
             pass
 
     def get_sample_path(self, name: str) -> str | None:
+        if not name:
+            return None
         p = self.voices_dir / name / "sample.wav"
         return str(p) if p.exists() else None

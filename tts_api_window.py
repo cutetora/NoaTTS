@@ -22,6 +22,7 @@ from pathlib import Path
 
 import webview
 
+from engine.ai_prompt import ai_prompt, copy_text
 from voice import voice_trash as _vt
 
 ROOT = Path(__file__).parent
@@ -47,6 +48,13 @@ def port_open(port: int) -> bool:
         s.close()
 
 
+# daemon の返事 (外部のソフトも読むので英語のまま) を、この窓に出す時の文
+_JA = {"empty text": "読む文が空です", "nothing to speak after cleanup": "読める文字がありません（絵文字や記号だけの文は読めません）",
+       "voice not found": "そのボイスは見つかりません。一覧を開き直してください", "empty voice name": "ボイスを選んでください",
+       "invalid speed": "話速は数字で入れてください", "empty repo_id": "モデルを選んでください",
+       "model switch failed": "このモデルには切り替えられませんでした。前のモデルのまま使えます"}
+
+
 def _http(path: str, method: str = "GET", body: str = None,
           ctype: str = "text/plain; charset=utf-8", timeout: float = 8) -> dict:
     """daemon の HTTP を叩いて JSON dict を返す。失敗時は {'ok': False, ...}。
@@ -60,11 +68,14 @@ def _http(path: str, method: str = "GET", body: str = None,
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
-            return json.loads(e.read().decode("utf-8"))
+            r = json.loads(e.read().decode("utf-8"))
+            r["error"] = _JA.get(r.get("error"), r.get("error"))
+            return r
         except Exception:
-            return {"ok": False, "error": f"HTTP {e.code}"}
+            return {"ok": False, "error": f"読み上げから、うまく返事がありませんでした（番号 {e.code}）"}
     except Exception as e:
-        return {"ok": False, "error": str(e), "_offline": True}
+        print(f"[tts_api_window] {path}: {e}", flush=True)
+        return {"ok": False, "error": "読み上げに繋がりません。「起動」を押してください", "_offline": True}
 
 
 class Api:
@@ -124,7 +135,7 @@ class Api:
         """daemon の使用モデルを切り替える。GPU再ロードで数十秒かかるため
         タイムアウトを長く取る。"""
         if not port_open(API_PORT):
-            return {"ok": False, "error": "daemon 未起動"}
+            return {"ok": False, "error": "読み上げが止まっています。「起動」を押してください"}
         return _http("/model", "POST", str(repo_id),
                      ctype="text/plain; charset=utf-8", timeout=180)
 
@@ -260,13 +271,7 @@ class Api:
         """クリップボードへコピー。pywebview は data:/file: 描画のため
         navigator.clipboard が使えない。Python(tkinter)側で確実に書き込む。"""
         try:
-            import tkinter
-            r = tkinter.Tk()
-            r.withdraw()
-            r.clipboard_clear()
-            r.clipboard_append(str(text))
-            r.update()  # クリップボードへ焼き付ける
-            r.destroy()
+            copy_text(str(text))
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -331,6 +336,8 @@ HTML = r"""<!DOCTYPE html>
   .code-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;
     font-size:12px;color:var(--muted);}
   .code pre{margin:0;}
+  #aicard ol{margin:8px 0;padding-left:22px;font-size:13px;} #aicard p{margin:8px 0;font-size:12.5px;color:var(--muted);}
+  #aicard pre{white-space:pre-wrap;word-break:break-all;max-height:190px;overflow-y:auto;}
   .copy{background:#3a3048;color:var(--ink);border-radius:8px;padding:6px 16px;min-width:76px;
     font-size:12.5px;font-weight:600;cursor:pointer;} .copy:hover{filter:brightness(1.2);}
   /* ── ボイスの整理 (折りたたみ) ── */
@@ -457,6 +464,18 @@ HTML = r"""<!DOCTYPE html>
       <button class="b-sub" onclick="sample()">サンプル</button>
     </div>
     <div class="msg" id="tmsg"></div>
+  </div>
+
+  <div class="card" id="aicard">
+    <h2>AI連携 (Claude・GPT などに喋らせる)</h2>
+    <ol>
+      <li>下の文をコピーして、AI に貼り付けて送ります</li>
+      <li>コマンドを動かしていいか聞かれたら、送り先が 127.0.0.1（このパソコンの中）なのを確かめて許可します</li>
+      <li>「つながりました」と聞こえたら完成です</li>
+    </ol>
+    <div class="code"><div class="code-h"><span>AI に貼る文</span><button class="copy" onclick="cp(this)">コピー</button></div><pre>__AI_PROMPT__</pre></div>
+    <p>使えるのは、このパソコンでコマンドを動かせる AI です（Claude Code・Codex・Gemini CLI・Cursor など）。ブラウザやスマホの ChatGPT・Claude・Gemini では使えません。</p>
+    <p>新しい会話でも喋らせるには、AI に「この文を設定ファイルに書いておいて」と頼んでください。</p>
   </div>
 
   <div class="card">
@@ -755,13 +774,15 @@ async function cp(el){
   if(!ok){ // フォールバック (セキュアコンテキストなら効く)
     try { await navigator.clipboard.writeText(txt); ok=true; } catch(e){}
   }
-  el.textContent=ok?'copied':'失敗'; setTimeout(()=>el.textContent='copy',1200);
+  const label=el.dataset.label||(el.dataset.label=el.textContent);
+  el.textContent=ok?'コピーしました':'失敗'; setTimeout(()=>el.textContent=label,1500);
 }
 
 async function init(){
   api = window.pywebview.api;
   document.getElementById('stext').textContent='読み込み中…';
   await loadVoices(); await loadModels(); await refresh(); setInterval(refresh, 4000); loadManage();
+  if (window.FOCUS_AI) document.getElementById('aicard').scrollIntoView();
 }
 
 // pywebviewready が発火すれば即 init。取りこぼし対策として、
@@ -781,21 +802,23 @@ window.addEventListener('pywebviewready', init);
 """
 
 
-def _render_html() -> str:
-    """HTML に話し方のボタンと、その付け外しの JS を入れて返す。"""
+def _render_html(focus_ai: bool = False) -> str:
+    """HTML に話し方のボタンと付け外しの JS、AI に貼る文を入れて返す。focus_ai なら AI連携 の所まで送って開く。"""
+    from html import escape
     from engine import style_palette
     rows = "".join(
         f'<div class="sty-row"><b>{g["name"]}</b>' + "".join(
             f'<button id="sty-{c["id"]}" title="{c["say"]}" onclick="pickStyle(\'{c["id"]}\')">{c["label"]}</button>' for c in g["chips"])
         + "</div>" for g in style_palette.groups())
-    return HTML.replace("__STYLE_BUTTONS__", rows).replace("<script>", "<script>" + style_palette.js(), 1)
+    page = HTML.replace("__AI_PROMPT__", escape(ai_prompt()))
+    return page.replace("__STYLE_BUTTONS__", rows).replace("<script>", "<script>" + ("window.FOCUS_AI=true;" if focus_ai else "") + style_palette.js(), 1)
 
 
 def main():
     api = Api()
     webview.create_window(
         title="NoaTTS — 読み上げ設定",
-        html=_render_html(),
+        html=_render_html("--ai" in sys.argv[1:]),
         js_api=api,
         width=720, height=900, resizable=True, confirm_close=False,
     )
