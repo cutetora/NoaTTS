@@ -19,12 +19,12 @@ def build_design_tab():
                 vd_num = gr.Slider(1, 5, value=3, step=1, label="生成数")
                 vd_desc = gr.Textbox(
                     label="声の説明 (声の特徴を記述)",
-                    placeholder="高めの声で可愛い感じの少女、元気でハキハキした話し方",
+                    placeholder="例: 高めの声で可愛い感じの少女、元気でハキハキした話し方",
                     lines=2, elem_id="tut-design-desc",
                 )
                 vd_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。", elem_id="tut-design-text")
                 vd_btn = gr.Button("サンプル生成", variant="primary", elem_id="tut-design-gen")
-                vd_status = gr.Textbox(label="ステータス", interactive=False, lines=4)
+                vd_status = gr.Textbox(label="ステータス", interactive=False, lines=6)
 
                 # ── Save as character card ──
                 gr.Markdown("#### キャラカードとして保存")
@@ -35,7 +35,7 @@ def build_design_tab():
                 vd_save_seed_info = gr.Markdown("*（サンプル未生成）*")
                 vd_save_attr = gr.Textbox(
                     label="キャラ属性 (一括生成で最優先される人物像)",
-                    placeholder="明るく元気なお姉さん、ハキハキした話し方",
+                    placeholder="例: 明るく元気なお姉さん、ハキハキした話し方",
                     lines=2,
                 )
                 vd_save_btn = gr.Button("キャラカード保存", variant="primary")
@@ -68,12 +68,13 @@ def build_design_tab():
         vd_all_audios = [vd_audio1, vd_audio2, vd_audio3, vd_audio4, vd_audio5]
 
         def _gen_design(lang, desc, text, num):
-            audios, seeds, msg = gen_voice_design(lang, desc, text, num)
+            audios, seeds, rough, msg = gen_voice_design(lang, desc, text, num)
             updates = []
             for i in range(5):
                 if i < len(audios):
                     updates.append(gr.update(value=audios[i], visible=True,
-                                             label=f"サンプル {i+1} (seed={seeds[i]})"))
+                                             label=f"サンプル {i+1} (seed={seeds[i]})"
+                                                   + (" ⚠ ザラザラかも" if rough[i] else "")))
                 else:
                     updates.append(gr.update(value=None, visible=i < 3,
                                              label=f"サンプル {i+1}"))

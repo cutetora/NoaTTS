@@ -102,7 +102,7 @@ flowchart LR
 **How** (Voice Studio → "A. Voice Design" tab. The app's screen is in Japanese; the original labels are shown in parentheses)
 
 1. Write the voice description. Make the **test sentence 4–10 seconds long when spoken** (this audio becomes the clone's reference).
-2. Set the number of samples to **5** and press the generate button (サンプル生成). Listen to the samples (each with a different `seed=…`) and pick the one closest to what you imagined.
+2. Set the number of samples to **5** and press the generate button (サンプル生成). Listen to the samples (each with a different `seed=…`) and pick the one closest to what you imagined. Rough-sounding voices are regenerated automatically (up to 3 times per sample); if one stays rough, it is marked "⚠ ザラザラかも" (may sound rough). If every sample is marked, change the wording of the description. The check is automatic and can miss some.
 3. Choose it with "sample number to save" (保存サンプル番号) and name the card in "clone card name" (クローンカード名; empty = "<name>_clone").
 4. Press **"Save as clone card" (クローンカードとして保存)**.
 

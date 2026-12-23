@@ -186,6 +186,61 @@ k_clone = w._cache_path("こんにちは", _VC("clone", str(d / "ref_audio.wav")
 check("同名・同seed でも 種別/参照音声が違えばキャッシュキーが変わる", k_design != k_clone)
 check("同じ入力ならキーは安定", k_clone == w._cache_path("こんにちは", _VC("clone", str(d / "ref_audio.wav")), "", 0, 1.0))
 
+print("== 声の説明が空の時 ==")
+for blank in ("", "  \n", None):
+    audios, seeds, _rough, msg = vcm.gen_voice_design("Japanese", blank, "こんにちは", 1, progress=lambda *a, **k: None)
+    check(f"説明が {blank!r} なら生成せずに案内を出す", not audios and not seeds and "声の説明が空です" in msg, msg)
+
+print("== ザラザラの見分けと作り直し ==")
+from engine.voice_check import roughness
+rng = np.random.default_rng(0)
+
+
+def voice(noise=0.0, holes=False, sr=48000):
+    """200Hz の倍音を重ねた、声の代わりの音。holes は 3〜8kHz を欠けさせる。"""
+    t = np.arange(sr * 2) / sr
+    a = sum((0.001 if holes and k * 200 > 3000 else 1) / k ** 0.5 * np.sin(2 * np.pi * 200 * k * t + k) for k in range(1, 40))
+    return (0.05 * a + noise * rng.standard_normal(len(t))).astype(np.float32), sr
+
+
+ref, ref_sr = __import__("soundfile").read("voices/preset_cool/sample.wav", dtype="float32")
+check("同梱の声は引っかからない", roughness(ref, ref_sr) <= 0, roughness(ref, ref_sr))
+check("雑音の多い声は引っかかる", roughness(*voice(noise=0.1)) > 0, roughness(*voice(noise=0.1)))
+check("音の欠けた声は引っかかる", roughness(*voice(holes=True)) > 0, roughness(*voice(holes=True)))
+check("短すぎる・無音は作り直さない", roughness(np.zeros(100), 48000) == 0 and roughness(np.zeros(96000), 48000) == 0)
+
+
+class _Eng:
+    """決めた順に、ザラザラ度 (scores) の音を返す代わりのエンジン。"""
+    loaded_models = {"design"}
+
+    def __init__(self, scores):
+        self.scores, self.n = scores, 0
+
+    def generate_voice_design(self, **k):
+        self.n += 1
+        return [((np.full(48000, self.scores[self.n - 1], np.float32), 48000), 100 + self.n)]
+
+
+def design(scores, num):
+    eng, keep = _Eng(scores), (vcm.get_engine, vcm.roughness)
+    vcm.get_engine, vcm.roughness = (lambda: eng), (lambda w, sr: float(w[0]))
+    try:
+        return (*vcm.gen_voice_design("Japanese", "声", "こんにちは", num, progress=lambda *a, **k: None), eng.n)
+    finally:
+        vcm.get_engine, vcm.roughness = keep
+
+
+a, s, r, m, n = design([-1, -1], 2)
+check("問題なければ作り直さない", (s, r, n) == ([101, 102], [False, False], 2) and "ザラザラ" not in m, (s, r, n, m))
+a, s, r, m, n = design([1, -1, -1], 2)
+check("引っかかったら作り直し、良いものを残す", (s, r, n) == ([102, 103], [False, False], 3) and "1 回作り直しました" in m, (s, r, n, m))
+a, s, r, m, n = design([3, 1, 2, 4, -1], 2)
+check("3 回とも駄目なら一番ましなものに印を付ける",
+      (s, r, n) == ([102, 105], [True, False], 5) and "ザラザラかも: サンプル 1" in m, (s, r, n, m))
+a, s, r, m, n = design([1] * 8, 2)
+check("全部駄目なら説明文を変えるよう案内する", r == [True, True] and n == 8 and "「声の説明」の言葉を変えて" in m, (r, n, m))
+
 print()
 print("ALL PASS" if FAIL == 0 else f"{FAIL} FAILED")
 sys.exit(1 if FAIL else 0)

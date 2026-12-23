@@ -17,6 +17,7 @@ import numpy as np
 import soundfile as sf
 
 from voice.voice_manager import VoiceConfig
+from engine.voice_check import roughness
 from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from engine.engine_control import (
     cfg, vm, monitor, get_engine, mark_generating, _wait_for_preload, sample_audio_kw,
@@ -99,8 +100,13 @@ def test_saved_voice(voice_name, test_text, test_instruct):
 # Tab 1: Voice Creation
 # ════════════════════════════════════════════
 
+ROUGH_RETAKES = 3   # ザラザラだった時に作り直す回数 (サンプル 1 つにつき)
+
+
 def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.Progress()):
-    """Returns (audios_list, seeds_list, status_msg)."""
+    """返り値は (音声, seed, ザラザラが残ったか, 状況の文)。先の 3 つはサンプルごとのリスト。
+
+    ザラザラの声は別の seed で作り直し、直らなければ一番ましなものを残す。"""
     try:
         eng = get_engine()
         monitor.start("ボイスデザイン生成")
@@ -110,17 +116,32 @@ def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.P
         audio_results = []  # (sr, wav)
         seed_results = []   # seed per sample
         gen_times = []
+        rough = []
+        retakes = 0
         t_total = time.time()
         for i in range(n):
             monitor.update(i / n, f"サンプル {i+1}/{n} 生成中...")
             progress(i / n, desc=f"音声生成中 {i+1}/{n}...")
             t0 = time.time()
-            res = eng.generate_voice_design(
-                text=test_text, language=language,
-                instruct=voice_desc, num_samples=1, seed=-1,
-            )
+            best = None
+            for take in range(ROUGH_RETAKES + 1):
+                if take:
+                    retakes += 1
+                    note = f"サンプル {i+1}/{n} がザラザラだったので作り直し中 ({take}/{ROUGH_RETAKES})..."
+                    monitor.update(i / n, note)
+                    progress(i / n, desc=note)
+                (wav, sr), seed_used = eng.generate_voice_design(
+                    text=test_text, language=language,
+                    instruct=voice_desc, num_samples=1, seed=-1,
+                )[0]
+                score = roughness(wav, sr)
+                if best is None or score < best[0]:
+                    best = (score, wav, sr, seed_used)
+                if score <= 0:
+                    break
+            score, wav, sr, seed_used = best
             gen_time = time.time() - t0
-            (wav, sr), seed_used = res[0]
+            rough.append(score > 0)
             audio_results.append((sr, wav))
             seed_results.append(seed_used)
             gen_times.append(gen_time)
@@ -134,11 +155,17 @@ def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.P
             f"生成時間: {times}\n音声長: {audio_lens}\n"
             f"Seed: {seeds_str}"
         )
+        if retakes:
+            msg += f"\nザラザラの声を {retakes} 回作り直しました"
+        if all(rough):
+            msg += "\n⚠ 全部ザラザラかもしれません。「声の説明」の言葉を変えてみてください"
+        elif any(rough):
+            msg += "\n⚠ ザラザラかも: サンプル " + "・".join(str(i + 1) for i, r in enumerate(rough) if r)
         monitor.finish(msg.split("\n")[0])
-        return audio_results, seed_results, msg
+        return audio_results, seed_results, rough, msg
     except Exception as e:
         monitor.finish(f"エラー: {e}")
-        return [], [], f"エラー: {e}"
+        return [], [], [], f"エラー: {e}"
 
 
 def gen_voice_clone(ref_audio_path, ref_text, language, test_text, progress=gr.Progress()):
