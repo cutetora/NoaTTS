@@ -170,7 +170,7 @@ def _mascot_js(page: str = "studio") -> str:
     default_img = faces.get("normal") or fallback
     usage = {"script": "台本ページ", "settings": "読み上げ設定"} if page == "script" else {
         "intro": "かんたん紹介", "voiceclone": "ボイスクローン", "voicedesign": "ボイスデザイン", "tuning": "声の調整",
-        "script": "台本", "batch": "セリフ一括生成", "settings": "読み上げ設定", "ai": "AIに喋らせる"}
+        "script": "台本", "settings": "読み上げ設定", "ai": "AIに喋らせる"}
     usage_html = "".join(f'<button data-mode="{k}">{v}</button>' for k, v in usage.items())
     return f"""
 (host) => {{

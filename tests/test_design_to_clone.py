@@ -236,6 +236,38 @@ check("3 回とも駄目なら一番ましなものに印を付ける",
 a, s, r, m, n = design([1] * 8, 2)
 check("全部駄目なら説明文を変えるよう案内する", r == [True, True] and n == 8 and "「声の説明」の言葉を変えて" in m, (r, n, m))
 
+print("== クローン用のお手本 ==")
+
+
+class _Ref:
+    """参照音声の中身と seed を控えて、決めた長さの音を返す代わりのエンジン。"""
+    def __init__(self, sec):
+        self.sec, self.refs, self.seeds = sec, [], []
+
+    def generate_voice_clone(self, text, ref_audio, seed):
+        self.refs.append((ref_audio, vcm.sf.info(ref_audio).duration))
+        self.seeds.append(seed)
+        return [(tone(self.sec, 0)[1], SR)]
+
+
+def refs(sec, sample, text="文"):
+    eng, keep = _Ref(sec), vcm.get_engine
+    vcm.get_engine = lambda: eng
+    try:
+        return (*vcm.gen_clone_refs(sample, text, progress=lambda *a, **k: None), eng)
+    finally:
+        vcm.get_engine = keep
+
+
+a, s, r, m, e = refs(7.0, tone(2.0))
+check("3 本とも違う seed で作り、使った seed を返す", len(a) == 3 and s == e.seeds and len(set(s)) == 3, s)
+check("無音を削ったサンプルを参照にする", all(1.9 < sec < 2.6 for _, sec in e.refs), e.refs)
+check("一時ファイルを残さない", not any(os.path.exists(p) for p, _ in e.refs))
+check("7 秒なら警告なし", "⚠️" not in m and "7.0秒" in m, m)
+check("短い・長い時は警告", all("⚠️" in refs(sec, tone(2.0))[3] for sec in (2.0, 12.0)))
+a, s, r, m, e = refs(7.0, None)
+check("サンプルが無ければ、作らずに伝える", a == [] and not e.refs and "サンプル生成" in m, m)
+
 print()
 print("ALL PASS" if FAIL == 0 else f"{FAIL} FAILED")
 sys.exit(1 if FAIL else 0)

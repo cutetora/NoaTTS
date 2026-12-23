@@ -70,7 +70,7 @@ def build_tuning_panel():
             )
             tune_test_text = gr.Textbox(label="テスト文", value=TEST_TEXT)
             # 既定感情 (Style caption): 試聴に使うと同時に「設定をカードに保存」で default_caption として保存され、
-            # daemon の読み上げ・一括生成に反映される。声は参照音声のまま、話し方だけを変える欄。
+            # daemon の読み上げ・台本に反映される。声は参照音声のまま、話し方だけを変える欄。
             tune_emotion = gr.Textbox(
                 label="話し方 (保存対象)", lines=2, elem_id="tut-tune-style",
                 placeholder="下のボタンで選ぶか、声の様子を文で書く  (空なら指定なし)",

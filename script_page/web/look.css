@@ -58,6 +58,7 @@
 :is([data-look=a],[data-look=c]) .sw input{background:var(--dim)}
 :is([data-look=a],[data-look=c]) .sw input:checked{background:var(--pick)}
 [data-look=a] .sw input:checked::after{background:#1b1b1b}
+[data-look=c] .dock .sw{--mid:#e4dff0;--dim:#6b6485;--pick:#5fd3ee}[data-look=c] .dock .sw input:checked::after{background:#10222a}
 :is([data-look=a],[data-look=c]) .wave.old svg{opacity:.22}
 [data-look=c] :is(#find,.read input,.pop input){background:#fff;border:1px solid var(--line)}
 :is([data-look=a],[data-look=c]) .sheet .role{margin:0;padding:3px 3px 3px 10px;background:none;border:1px solid var(--line)}

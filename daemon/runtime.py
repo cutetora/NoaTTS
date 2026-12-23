@@ -22,7 +22,7 @@ OUTPUT_DIR = BASE_DIR / "output"
 # 既定はOFF。/cache エンドポイント or cache.flag で切替。
 CACHE_DIR = BASE_DIR / "cache"
 CACHE_FLAG_PATH = BASE_DIR / "tts_cache.flag"  # 存在=ON / 無し=OFF (既定OFF)
-# 読み上げの使い捨て一時WAV置き場。一括生成の output/ とは分離する。
+# 読み上げの使い捨て一時WAV置き場。台本の書き出し先 output/ とは分離する。
 # daemon起動時に中身を掃除して増え続けるのを防ぐ。
 TMP_SAY_DIR = BASE_DIR / "tmp_say"
 

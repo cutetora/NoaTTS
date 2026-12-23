@@ -6,7 +6,7 @@ app.py から分離。アプリ全体で共有する状態の置き場:
                         `import engine_control as ec; ec.engine` で参照すること)
   - preload_status 等 … プリロード進捗 (同上。ec.preload_status で参照)
   - monitor           … ActivityMonitor (再代入されない。from-import可)
-batch.py / app.py の両方がここに依存する (循環importを避けるための共有層)。
+app.py / ui / voice / script_page がここに依存する (循環importを避けるための共有層)。
 """
 import time
 import threading
