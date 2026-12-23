@@ -2,7 +2,7 @@
 import gradio as gr
 
 from engine.say_error import num
-from voice import girl_voice
+from voice import random_desc
 from voice.voice_creation import (
     DESIGN_EXAMPLE, TEST_TEXT, gen_voice_design, save_design_as_clone, save_voice_action,
 )
@@ -26,10 +26,12 @@ def build_design_tab():
                     placeholder=f"空欄なら、この例で作ります: {DESIGN_EXAMPLE}",
                     lines=2, elem_id="tut-design-desc",
                 )
-                with gr.Accordion("🎲 女の子の声の説明を、組み合わせで作る", open=True, elem_id="tut-design-random"):
+                with gr.Accordion("🎲 声の説明を、組み合わせで作る", open=True, elem_id="tut-design-random"):
+                    vd_who = gr.Radio(list(random_desc.PARTS), value=random_desc.GIRL, show_label=False, container=False,
+                                      elem_id="tut-design-who", elem_classes="seg")
                     with gr.Row():
-                        vd_parts = [gr.Dropdown([girl_voice.ANY, *words], value=girl_voice.ANY, label=name, min_width=120)
-                                    for name, words in girl_voice.PARTS.items()]
+                        vd_parts = [gr.Dropdown([random_desc.ANY, *words], value=random_desc.ANY, label=name, min_width=120)
+                                    for name, words in random_desc.PARTS[random_desc.GIRL].items()]
                     vd_random_btn = gr.Button("🎲 説明を作る（「おまかせ」の所はランダム）")
                 vd_text = gr.Textbox(label="テスト文", value=TEST_TEXT, elem_id="tut-design-text")
                 vd_btn = gr.Button("サンプル生成", variant="primary", elem_id="tut-design-gen", elem_classes="go")
@@ -76,10 +78,16 @@ def build_design_tab():
                 vd_audio5 = gr.Audio(label="サンプル 5", visible=False)
         vd_all_audios = [vd_audio1, vd_audio2, vd_audio3, vd_audio4, vd_audio5]
 
-        def _random_desc(high, tone, age, talk, now):
-            return girl_voice.make(high, tone, age, talk, avoid=now)
+        def _switch_who(who, *picked):
+            """選べる言葉を入れ替える。もう片方にもある言葉は、選んだまま残す。"""
+            return [gr.update(choices=[random_desc.ANY, *words], value=v if v in words else random_desc.ANY)
+                    for v, words in zip(picked, random_desc.PARTS[who].values())]
 
-        vd_random_btn.click(_random_desc, inputs=[*vd_parts, vd_desc], outputs=[vd_desc])
+        def _random_desc(who, high, tone, age, talk, now):
+            return random_desc.make(who, high, tone, age, talk, avoid=now)
+
+        vd_who.change(_switch_who, inputs=[vd_who, *vd_parts], outputs=vd_parts, show_progress="hidden")
+        vd_random_btn.click(_random_desc, inputs=[vd_who, *vd_parts, vd_desc], outputs=[vd_desc])
 
         def _gen_design(lang, desc, text, count):
             blank = not (desc or "").strip()
