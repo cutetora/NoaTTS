@@ -40,6 +40,19 @@ class Conflict(Exception):
     pass
 
 
+def look(req) -> dict:
+    p = STATE.with_name("look.txt")
+    return {"look": p.read_text(encoding="utf-8").strip() if p.is_file() else (load_state() or {}).get("look") or "a"}
+
+
+def save_look(o: dict) -> dict:
+    """見た目 (a = 暗い / c = 明るい)。Voice Studio の画面と同じものを使うので、台本とは別に残す"""
+    v = "c" if o.get("look") == "c" else "a"
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.with_name("look.txt").write_text(v, encoding="utf-8")
+    return {"look": v}
+
+
 def load_state() -> dict | None:
     return json.loads(STATE.read_text(encoding="utf-8")) if STATE.is_file() else None
 
@@ -106,7 +119,7 @@ def export(o: dict) -> dict:
 
 
 def boot(req: Request) -> dict:
-    return dict(voices=sy.list_voices(), palette=json.loads((WEB / "palette.json").read_text(encoding="utf-8")), state=load_state())
+    return dict(voices=sy.list_voices(), palette=json.loads((WEB / "palette.json").read_text(encoding="utf-8")), state=load_state(), look=look(req)["look"])
 
 
 def daemon(req: Request) -> dict:
@@ -180,6 +193,8 @@ def _api(fn, body: str = ""):
 
 page = Starlette(routes=[
     Route("/api/boot", _api(boot)),
+    Route("/api/look", _api(look)),
+    Route("/api/look", _api(save_look, "json"), methods=["POST"]),
     Route("/api/daemon", _api(daemon)),
     Route("/api/sample", _api(sample)),
     Route("/api/synth", _api(sy.synth, "json"), methods=["POST"]),

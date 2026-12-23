@@ -85,7 +85,7 @@ def build_tuning_panel():
                             _style_btns.append((_c["id"], gr.Button(
                                 _c["label"], variant="secondary", size="sm", elem_id=f"sty-{_c['id']}", elem_classes="sty-chip")))
             with gr.Row():
-                tune_test_btn = gr.Button("試聴", variant="primary", elem_id="tut-tune-test")
+                tune_test_btn = gr.Button("試聴", variant="primary", elem_id="tut-tune-test", elem_classes="go")
                 tune_random_btn = gr.Button("ランダム3文で試聴", variant="secondary")
             with gr.Row():
                 tune_random5_btn = gr.Button("5シード探索", variant="secondary", elem_id="tut-tune-seed5")

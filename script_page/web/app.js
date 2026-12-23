@@ -369,7 +369,7 @@ function setView(v) {
   if (sheetOn()) return sheet.at(id); if (S.lines.length) pickLine((byId(id) || S.lines.at(-1)).id); $('.row.cur')?.scrollIntoView({ block: 'center' }); $('#rows').focus({ preventScroll: true });
 }
 function setLook(v) { look = S.look = v; localStorage.setItem('look', v); document.documentElement.dataset.look = v; $$('#look button').forEach(b => b.setAttribute('aria-checked', b.dataset.l === v)); measurePx(); }
-$('#look').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { setLook(b.dataset.l); draw(); save(); } };
+$('#look').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { setLook(b.dataset.l); draw(); save(); api('/api/look', { look }).catch(() => {}); } };
 function showView() { document.body.classList.toggle('sheet', sheetOn()); $$('#view button').forEach(b => b.setAttribute('aria-checked', b.dataset.v === S.view)); }
 let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
 
@@ -602,6 +602,6 @@ setInterval(checkDaemon, 4000); checkDaemon();
 cur = S.cur && byId(S.cur) ? S.cur : S.lines[0]?.id ?? null; sel = new Set(cur ? [cur] : []);
 S.lines.forEach((l, i) => { addRole(l.char); if (l.file === nameOf({ ...l, file: '' }, i)) l.file = ''; });   // 前の版は自動の名前も書き込んでいた
 sheet = createSheet({ tone, $, $$, esc, I, NARR, get S() { return S; }, visible, canAdd: () => filter === 'all' && !find, eff, label, chips, toTags, bare, spoken, inline, pointAt, forget, opened: v => { wrote = v; }, roleOf, addRole, takeOf, todo, status, nameOf, safeName, newLine, tidy, mut, undo, redo, select, toggle, halt, retake, remove, makeAll, makeSome, voicePop, rolePop, menu, toast, starter, leave: () => setView('script') });
-setLook(S.look === 'c' ? 'c' : 'a'); showView(); draw(); if (sheetOn()) sheet.at(cur);
+setLook(boot.look === 'c' ? 'c' : 'a'); showView(); draw(); if (sheetOn()) sheet.at(cur);
 // ノアの案内。閉じたかどうかは見た目と同じく台本のデータにも残す (pywebview の窓は localStorage が消えるため)
 import('./noa.js').then(m => m.default({ home: $('#noa-home'), closed: !!S.noaHome, onToggle: v => { if (!!S.noaHome !== v) { S.noaHome = v; save(); } }, leave: async url => { await flush(); location.href = url; } })).catch(e => console.warn('ノアの案内を出せません', e));

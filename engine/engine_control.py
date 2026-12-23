@@ -143,6 +143,12 @@ class ActivityMonitor:
         if len(self.log) > 15:
             self.log = self.log[-15:]
 
+    def line(self) -> str:
+        """上の帯に出す 1 行。"""
+        if not self.is_active:
+            return "待機中" + (f"（前回: {self.detail}）" if self.detail else "")
+        return f"{self.task} {int(self.progress * 100)}%・{time.time() - self.start_time:.0f} 秒" + (f"　{self.detail}" if self.detail else "")
+
     def render(self) -> str:
         lines = []
         if self.is_active:

@@ -79,6 +79,13 @@ check("ほかのサイトからは断る", post("state", {}, headers={"Origin": 
       and c.get("/script/api/boot", headers={"Host": "evil.example:7860"}).status_code == 403)
 check("拡張機能が Origin を書き換えても、自分のページなら動く", c.get("/script/app.css", headers={"Origin": "https://ext.example", "Sec-Fetch-Site": "same-origin"}).status_code == 200
       and post("state", {}, headers={"Origin": "https://ext.example", "Sec-Fetch-Site": "cross-site"}).status_code == 403)
+check("見た目は最初は暗い", c.get("/script/api/look").json() == {"look": "a"})
+post("look", {"look": "c"})
+check("見た目を覚えて、台本ページにも渡す", c.get("/script/api/look").json()["look"] == "c" == c.get("/script/api/boot").json()["look"])
+post("look", {"look": "<x>"})
+check("知らない見た目は暗いにする", c.get("/script/api/look").json()["look"] == "a")
+from ui import look as studio_look  # noqa: E402
+check("Voice Studio の色が look.css から入る", studio_look.head().count("--bg:#") == 2 and "&lt;b&gt;" in studio_look.status_line("✅ 準備完了", "<b>", 0.5))
 
 boot = c.get("/script/api/boot").json()
 check("声の一覧", [(v["name"], v["usable"]) for v in boot["voices"]] == [("empty", False), ("made", True), ("made2", True), ("soft", True)] and boot["state"] is None, boot["voices"])

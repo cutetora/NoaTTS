@@ -23,7 +23,7 @@ def build_clone_tab():
                 with gr.Row():
                     vc_speed = gr.Slider(0.7, 1.5, value=1.0, step=0.05, label="試聴用 話速", info="1.0=等倍")
                     vc_max_pause = gr.Slider(0.0, 1.0, value=0.0, step=0.05, label="ポーズ上限秒", info="0=無効")
-                vc_btn = gr.Button("クローン生成", variant="primary", elem_id="tut-gen-btn")
+                vc_btn = gr.Button("クローン生成", variant="primary", elem_id="tut-gen-btn", elem_classes="go")
                 vc_status = gr.Textbox(label="ステータス", interactive=False)
                 with gr.Row():
                     vc_save_name = gr.Textbox(label="ボイス名", placeholder="ナレーター", elem_id="tut-save-name")

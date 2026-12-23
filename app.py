@@ -22,6 +22,7 @@ import soundfile as sf
 from config import AppConfig, BASE_DIR
 from voice.voice_manager import VoiceManager, VoiceConfig
 from engine.audio_utils import process_audio, voicevox_notify, check_voice_gender, check_speech_content, trim_silence, check_audio_duration, adjust_speed, trim_interior_pauses
+from ui import look
 from ui.mascot import _mascot_head_html, _mascot_js, _APP_CSS, _WIDE_CSS
 from engine.text_utils import normalize_tts_text
 from voice.preset_manager import save_preset, load_preset, list_presets
@@ -118,40 +119,23 @@ def use_selected_model(repo_id):
 # UI
 # ════════════════════════════════════════════
 
-def _engine_label() -> str:
-    return "🎨 Irodori-TTS v5 (読み上げ daemon で生成・ボイスデザインは元モデル)"
+def _top_state() -> str:
+    return look.status_line(ec.preload_status, monitor.line(), monitor.progress if monitor.is_active else None)
 
 
 def build_ui():
     with gr.Blocks(title="NoaTTS", css=_APP_CSS) as app:
         # マスコットのCSS+HTMLは gr.HTML、JSは末尾の app.load(js=) で実行する。
-        gr.HTML(_mascot_head_html() + _WIDE_CSS)
-        gr.Markdown(f"# NoaTTS — Voice Studio")
-        engine_banner = gr.Markdown(f"### 現在のエンジン: **{_engine_label()}**")
+        gr.HTML(_mascot_head_html() + _WIDE_CSS, elem_id="noa-css")
+        with gr.Row(elem_id="topbar"):
+            gr.HTML(look.BRAND, elem_id="top-brand")
+            top_state = gr.HTML(_top_state, elem_id="top-state")
+            gr.HTML(look.SWITCH, elem_id="top-look")
+        with gr.Accordion("進捗モニター（これまでの記録）", open=False, elem_id="top-log"):
+            activity_display = gr.Textbox(monitor.render, show_label=False, interactive=False, lines=6, max_lines=12)
 
-        # ── Persistent monitor panel (always visible) ──
-        with gr.Row():
-            with gr.Column(scale=1):
-                model_status = gr.Textbox(
-                    label="モデル状態", value=ec.preload_status, interactive=False,
-                    lines=1, max_lines=2,
-                )
-            with gr.Column(scale=2):
-                activity_display = gr.Textbox(
-                    label="進捗モニター", value="待機中", interactive=False,
-                    lines=6, max_lines=12,
-                )
-
-        # Auto-refresh timer (always active, 1s interval is lightweight)
         monitor_timer = gr.Timer(value=1, active=True)
-
-        def _poll_all():
-            return ec.preload_status, monitor.render(), f"### 現在のエンジン: **{_engine_label()}**"
-
-        monitor_timer.tick(
-            _poll_all,
-            outputs=[model_status, activity_display, engine_banner],
-        )
+        monitor_timer.tick(lambda: (_top_state(), monitor.render()), outputs=[top_state, activity_display], show_progress="hidden")
 
         # ──────────────────────────────────
         # Tab 1: Voice Creation
@@ -329,7 +313,7 @@ def build_ui():
             )
 
             with gr.Row():
-                batch_btn = gr.Button("一括生成", variant="primary", size="lg")
+                batch_btn = gr.Button("一括生成", variant="primary", size="lg", elem_classes="go")
                 batch_stop_btn = gr.Button("停止", variant="stop")
             with gr.Row():
                 batch_skip_existing = gr.Checkbox(label="未生成のみ (既存WAVスキップ)", value=True)
@@ -538,6 +522,6 @@ if __name__ == "__main__":
     # リクエストがタイムアウトせず順次処理される (特にボイスデザインは初回に元モデルの読み込みがある)。
     app.queue(default_concurrency_limit=1)
     server, _, _ = app.launch(server_name="127.0.0.1", server_port=int(os.environ.get("NOATTS_UI_PORT") or 7860),
-                              favicon_path=str(_favicon) if _favicon.exists() else None, prevent_thread_lock=True)
+                              favicon_path=str(_favicon) if _favicon.exists() else None, prevent_thread_lock=True, head=look.head(), footer_links=[])
     script_page.attach(server)
     app.block_thread()

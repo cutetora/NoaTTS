@@ -32,7 +32,7 @@ def build_design_tab():
                                     for name, words in girl_voice.PARTS.items()]
                     vd_random_btn = gr.Button("🎲 説明を作る（「おまかせ」の所はランダム）")
                 vd_text = gr.Textbox(label="テスト文", value=TEST_TEXT, elem_id="tut-design-text")
-                vd_btn = gr.Button("サンプル生成", variant="primary", elem_id="tut-design-gen")
+                vd_btn = gr.Button("サンプル生成", variant="primary", elem_id="tut-design-gen", elem_classes="go")
                 vd_status = gr.Textbox(label="ステータス", interactive=False, lines=6)
 
                 # ── Save as character card ──
