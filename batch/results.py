@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from engine.engine_control import cfg, vm, monitor, get_engine
+from engine.say_error import UserError, say_error
 from engine.text_utils import normalize_tts_text
 from .state import (
     SCRIPT_COLUMNS, RESULT_COLUMNS, generated_audio, voice_check_cache,
@@ -15,6 +16,12 @@ from .state import (
 )
 from .checks import run_voice_check, build_result_table
 from .generation import generate_row_audio, resolve_style_caption
+from .script_io import out_dir, script_rows
+
+
+def _cell(v) -> str:
+    """表の 1 マスの文字。空欄 (nan・None) は ""。"""
+    return "" if pd.isna(v) else str(v).strip()
 
 
 def on_result_row_select(evt: gr.SelectData):
@@ -80,11 +87,7 @@ def export_ng_excel(df_data, output_dir):
     if not speech_check_cache:
         return "チェック結果がありません", None
 
-    df = pd.DataFrame(df_data, columns=SCRIPT_COLUMNS) if not isinstance(df_data, pd.DataFrame) else df_data
-    for col in ["ID", "キャラ(性格)"]:
-        if col in df.columns:
-            df[col] = df[col].replace("", np.nan).ffill().fillna("")
-
+    df = script_rows(df_data)
     ng_rows = []
     for idx, (status, transcribed, detail) in speech_check_cache.items():
         if "✅" not in status and idx < len(df):
@@ -113,10 +116,11 @@ def export_ng_excel(df_data, output_dir):
         return "NG行はありません", None
 
     ng_df = pd.DataFrame(ng_rows)
-    out_path = Path(output_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-    fpath = out_path / "ng_rows.xlsx"
-    ng_df.to_excel(str(fpath), index=False)
+    try:
+        fpath = out_dir(output_dir) / "ng_rows.xlsx"
+        ng_df.to_excel(str(fpath), index=False)
+    except Exception as e:
+        return f"出力できませんでした。{say_error(e)}", None
 
     return f"NG {len(ng_rows)}行をエクスポート → {fpath}", str(fpath)
 
@@ -129,7 +133,7 @@ def regenerate_row(selected_row, df_data, mapping_state, current_result_table=No
     if df_data is None:
         return None, "データがありません", gr.update()
     try:
-        df = pd.DataFrame(df_data, columns=SCRIPT_COLUMNS) if not isinstance(df_data, pd.DataFrame) else df_data
+        df = script_rows(df_data)
         if idx >= len(df):
             return None, "行が範囲外です", gr.update()
 
@@ -143,8 +147,8 @@ def regenerate_row(selected_row, df_data, mapping_state, current_result_table=No
             for ri in range(len(res_df)):
                 try:
                     if int(res_df.iloc[ri]["行"]) == idx:
-                        result_serif = str(res_df.iloc[ri]["セリフ"]).strip()
-                        result_prompt = str(res_df.iloc[ri]["Qwen3TTSシステムプロンプト"]).strip()
+                        result_serif = _cell(res_df.iloc[ri]["セリフ"])
+                        result_prompt = _cell(res_df.iloc[ri]["Qwen3TTSシステムプロンプト"])
                         break
                 except (ValueError, TypeError):
                     continue
@@ -159,6 +163,8 @@ def regenerate_row(selected_row, df_data, mapping_state, current_result_table=No
         # Use result table values if edited, otherwise fall back to script table
         serif_text = result_serif or str(row["セリフ仮名"]).strip() or str(row["セリフ"])
         text = normalize_tts_text(serif_text)
+        if not text:
+            raise UserError("この行はセリフが空です。セリフを入れてください")
         prompt_text = result_prompt or str(row["Qwen3TTSシステムプロンプト"]).strip()
         eng = get_engine()
         caption = resolve_style_caption(vc, str(row["感情"]), prompt_text)
@@ -190,7 +196,7 @@ def regenerate_row(selected_row, df_data, mapping_state, current_result_table=No
             res_df = build_result_table(df, check_rows=[])
         return (sr, wav), info, res_df
     except Exception as e:
-        return None, f"再生成エラー: {e}", gr.update()
+        return None, f"再生成できませんでした。{say_error(e)}", gr.update()
 
 
 def check_row(selected_row, df_data, current_result_table=None):
@@ -201,7 +207,7 @@ def check_row(selected_row, df_data, current_result_table=None):
     if idx not in generated_audio:
         return None, f"行 {idx} の音声がありません (先に再生成してください)", gr.update()
     try:
-        df = pd.DataFrame(df_data, columns=SCRIPT_COLUMNS) if not isinstance(df_data, pd.DataFrame) else df_data
+        df = script_rows(df_data)
         if idx >= len(df):
             return None, "行が範囲外です", gr.update()
         row = df.iloc[idx]
@@ -213,7 +219,7 @@ def check_row(selected_row, df_data, current_result_table=None):
             for ri in range(len(res_df_in)):
                 try:
                     if int(res_df_in.iloc[ri]["行"]) == idx:
-                        result_serif = str(res_df_in.iloc[ri]["セリフ"]).strip()
+                        result_serif = _cell(res_df_in.iloc[ri]["セリフ"])
                         break
                 except (ValueError, TypeError):
                     continue
@@ -243,4 +249,4 @@ def check_row(selected_row, df_data, current_result_table=None):
             res_df = build_result_table(df, check_rows=[idx])
         return (sr, wav), info, res_df
     except Exception as e:
-        return None, f"チェックエラー: {e}", gr.update()
+        return None, f"チェックできませんでした。{say_error(e)}", gr.update()

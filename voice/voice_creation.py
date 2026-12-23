@@ -18,10 +18,15 @@ import soundfile as sf
 
 from voice.voice_manager import VoiceConfig
 from engine.voice_check import roughness
+from engine.say_error import UserError, checked_name, num, say_error
 from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from engine.engine_control import (
     cfg, vm, monitor, get_engine, mark_generating, _wait_for_preload, sample_audio_kw,
 )
+
+
+TEST_TEXT = "こんにちは、テスト音声です。"                        # テスト文が空の時に読む文
+DESIGN_EXAMPLE = "高めの声で可愛い感じの少女、元気でハキハキした話し方"  # 「声の説明」が空の時に使う文
 
 
 def refresh_voice_list():
@@ -92,8 +97,9 @@ def test_saved_voice(voice_name, test_text, test_instruct):
         monitor.finish(msg)
         return (sr, wav), msg
     except Exception as e:
-        monitor.finish(f"エラー: {e}")
-        return None, f"エラー: {e}"
+        msg = say_error(e)
+        monitor.finish(msg)
+        return None, msg
 
 
 # ════════════════════════════════════════════
@@ -112,7 +118,9 @@ def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.P
         monitor.start("ボイスデザイン生成")
         if "design" not in eng.loaded_models:
             monitor.update(0, "ボイスデザイン用のモデル (v5 元モデル) を準備中... 初回はダウンロードで数分かかります")
-        n = int(num_samples)
+        n = max(1, int(num(num_samples, 3)))
+        voice_desc = (voice_desc or "").strip() or DESIGN_EXAMPLE
+        test_text = (test_text or "").strip() or TEST_TEXT
         audio_results = []  # (sr, wav)
         seed_results = []   # seed per sample
         gen_times = []
@@ -164,14 +172,21 @@ def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.P
         monitor.finish(msg.split("\n")[0])
         return audio_results, seed_results, rough, msg
     except Exception as e:
-        monitor.finish(f"エラー: {e}")
-        return [], [], [], f"エラー: {e}"
+        msg = say_error(e)
+        monitor.finish(msg)
+        return [], [], [], msg
 
 
 def gen_voice_clone(ref_audio_path, ref_text, language, test_text, progress=gr.Progress()):
     try:
         if not ref_audio_path:
             return [], "参照音声をアップロードしてください"
+        if not os.path.exists(ref_audio_path):
+            raise UserError("参照音声を読めません。ファイルが消えています。もう一度入れてください")
+        ref, ref_sr = read_audio(ref_audio_path)  # 壊れたファイルは、作る前にここで断る
+        if not str(ref_audio_path).lower().endswith((".wav", ".mp3", ".flac", ".ogg", ".m4a")):
+            ref_audio_path = os.path.join(tempfile.mkdtemp(prefix="noa_ref_"), "ref.wav")  # 読み上げ側が受け取る形式にする
+            sf.write(ref_audio_path, ref, ref_sr)
         eng = get_engine()
         monitor.start("ボイスクローン生成")
         if "clone" not in eng.loaded_models:
@@ -180,7 +195,7 @@ def gen_voice_clone(ref_audio_path, ref_text, language, test_text, progress=gr.P
         progress(0.3, desc="クローン音声生成中...")
         t0 = time.time()
         results = eng.generate_voice_clone(
-            text=test_text, language=language,
+            text=(test_text or "").strip() or TEST_TEXT, language=language,
             ref_audio=ref_audio_path, ref_text=(ref_text or "").strip(),
         )
         elapsed = time.time() - t0
@@ -190,8 +205,22 @@ def gen_voice_clone(ref_audio_path, ref_text, language, test_text, progress=gr.P
         monitor.finish(msg)
         return [(sr, wav)], msg
     except Exception as e:
-        monitor.finish(f"エラー: {e}")
-        return [], f"エラー: {e}"
+        msg = say_error(e)
+        monitor.finish(msg)
+        return [], msg
+
+
+def read_audio(path):
+    """音声を (波形, sr) で読む。soundfile が読めない形式 (m4a など) は librosa に任せる。"""
+    try:
+        return sf.read(path)
+    except sf.LibsndfileError as e:
+        import librosa
+        try:
+            wav, sr = librosa.load(path, sr=None, mono=False)
+            return wav.T, int(sr)
+        except Exception:
+            raise e from None
 
 
 def remove_bgm(audio_path, progress=gr.Progress()):
@@ -206,7 +235,9 @@ def remove_bgm(audio_path, progress=gr.Progress()):
         out_dir = tempfile.mkdtemp(prefix="demucs_")
         script_path = os.path.join(out_dir, "run_demucs.py")
         vocals_out = os.path.join(out_dir, "vocals.wav").replace("\\", "/")
-        audio_in = audio_path.replace("\\", "/")
+        wav, sr = read_audio(audio_path)
+        audio_in = os.path.join(out_dir, "in.wav").replace("\\", "/")
+        sf.write(audio_in, wav, sr, subtype="FLOAT")
         with open(script_path, "w", encoding="utf-8") as sf_script:
             sf_script.write(f"""
 import soundfile as sf
@@ -241,8 +272,11 @@ print("OK")
             capture_output=True, text=True, timeout=300,
         )
         if result.returncode != 0:
-            monitor.finish(f"Demucs エラー")
-            return None, f"Demucs エラー: {result.stderr[-300:]}"
+            print(result.stderr, flush=True)
+            why = "グラボのメモリが足りません。ほかのゲームやAIソフトを閉じてください" if "out of memory" in result.stderr \
+                else f"詳しい原因: {(result.stderr.strip().splitlines() or ['不明'])[-1][:160]}"
+            monitor.finish("BGM を取り除けませんでした")
+            return None, f"BGM を取り除けませんでした（{why}）"
 
         # Find vocals output
         from pathlib import Path
@@ -262,16 +296,18 @@ print("OK")
         monitor.finish("BGM除去完了")
         return dest, f"BGM除去完了 → {dest}"
     except Exception as e:
-        monitor.finish(f"エラー: {e}")
-        return None, f"エラー: {e}"
+        msg = say_error(e)
+        monitor.finish(msg)
+        return None, msg
 
 
 def save_voice_action(name, voice_type, language, speaker, voice_desc,
                       ref_audio_path, ref_text, sample_audio,
                       seed=-1, attribute="", speed=1.0, max_pause_sec=0.0):
-    if not name:
-        return "ボイス名を入力してください", gr.update()
     try:
+        name = checked_name(name, "名前")
+        if voice_type == "clone" and not (ref_audio_path and os.path.exists(ref_audio_path)):
+            raise UserError("参照音声がありません。入れ直して、もう一度「クローン生成」を押してください")
         vc = VoiceConfig(
             name=name,
             voice_type=voice_type,
@@ -279,10 +315,10 @@ def save_voice_action(name, voice_type, language, speaker, voice_desc,
             attribute=attribute or "",
             speaker=speaker or "",
             voice_description=voice_desc or "",
-            seed=int(seed) if seed and int(seed) >= 0 else -1,
+            seed=max(-1, int(num(seed, -1))),
             ref_text=ref_text or "",
-            speed=float(speed) if speed else 1.0,
-            max_pause_sec=float(max_pause_sec) if max_pause_sec else 0.0,
+            speed=num(speed, 1.0) or 1.0,
+            max_pause_sec=num(max_pause_sec, 0.0),
         )
         sample_wav = None
         sample_sr = 24000
@@ -295,14 +331,14 @@ def save_voice_action(name, voice_type, language, speaker, voice_desc,
                 sample_wav = sample_wav.astype(np.float32) / 32768.0
 
         if ref_audio_path and os.path.exists(ref_audio_path):
-            ref_data, ref_sr_val = sf.read(ref_audio_path)
+            ref_data, ref_sr_val = read_audio(ref_audio_path)
             vc.ref_audio_path = ref_audio_path
 
         vm.save_voice(vc, sample_audio=sample_wav, sample_sr=sample_sr,
                        ref_audio_data=ref_data, ref_sr=ref_sr_val)
         return f"'{name}' を保存しました", gr.update(choices=vm.get_voice_choices())
     except Exception as e:
-        return f"保存エラー: {e}", gr.update()
+        return f"保存できませんでした。{say_error(e)}", gr.update()
 
 
 def extract_prompt_cache(name):
@@ -442,7 +478,7 @@ def save_design_as_clone(name, sample_audio, seed, ref_text, language,
         except OSError as e:
             if backup_root is not None:
                 shutil.rmtree(backup_root, ignore_errors=True)
-            return f"既存フォルダを退避できませんでした (使用中?): {e}", False
+            return "元のカードを動かせませんでした。この声で読み上げ中なら、終わってからもう一度押してください", False
 
     seed = int(seed) if seed is not None and int(seed) >= 0 else -1
     vc = VoiceConfig(
@@ -459,10 +495,10 @@ def save_design_as_clone(name, sample_audio, seed, ref_text, language,
             try:
                 os.replace(backup_root / "old", existing)
                 shutil.rmtree(backup_root, ignore_errors=True)
-                return f"保存エラー: {e}\n(元のカードに戻しました)", False
+                return f"保存できませんでした。{say_error(e)}\n(元のカードに戻しました)", False
             except OSError as e2:
-                return f"保存エラー: {e}\n⚠️ 元のカードを戻せませんでした。退避先: {backup_root / 'old'} ({e2})", False
-        return f"保存エラー: {e}", False
+                return f"保存できませんでした。{say_error(e)}\n⚠️ 元のカードを戻せませんでした。退避先: {backup_root / 'old'} ({e2})", False
+        return f"保存できませんでした。{say_error(e)}", False
     if backup_root is not None:
         shutil.rmtree(backup_root, ignore_errors=True)
 

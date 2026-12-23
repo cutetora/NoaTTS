@@ -9,7 +9,7 @@ from pathlib import Path
 
 from voice import voice_trash
 from voice.voice_creation import (
-    preview_voice,
+    TEST_TEXT, preview_voice,
 )
 from .tuning_logic import (
     _tune_refresh, _tune_load, _tune_extract_prompt, _tune_test,
@@ -35,7 +35,7 @@ def _delete_to_trash(name, allow):
         return str(e), gr.update(), off
     return (f"'{r['name']}' をゴミ箱へ移動しました。{voice_trash.RETENTION_DAYS}日後に自動で完全削除されます"
             f"（{voice_trash.TRASH_DIRNAME} フォルダ。読み上げ設定の「ボイスの整理」から元に戻せます）",
-            gr.update(choices=vm.get_voice_choices()), off)
+            gr.update(choices=vm.get_voice_choices(), value=None), off)
 
 
 def build_tuning_panel():
@@ -68,7 +68,7 @@ def build_tuning_panel():
             tune_extract_btn = gr.Button(
                 "Promptを抽出してキャッシュ", variant="secondary", visible=False,
             )
-            tune_test_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。")
+            tune_test_text = gr.Textbox(label="テスト文", value=TEST_TEXT)
             # 既定感情 (Style caption): 試聴に使うと同時に「設定をカードに保存」で default_caption として保存され、
             # daemon の読み上げ・一括生成に反映される。声は参照音声のまま、話し方だけを変える欄。
             tune_emotion = gr.Textbox(

@@ -44,6 +44,30 @@ ok("光らせる場所が全部ある", not (d := [(n, s["target"]) for n, s in 
 tabs = set(re.findall(r'gr\.Tab(?:Item)?\(\s*"([^"]+)"', src))
 want = {(n, t) for n, s in steps for k in ("click", "point") if s.get(k) for t in ([s[k]] if isinstance(s[k], str) else s[k])}
 ok("開くタブが全部ある", not (d := [x for x in want if x[1] not in tabs]), (d, tabs))
+ai = (_ROOT / "assets/ai_prompt.txt").read_text(encoding="utf-8").strip()
+ok("AI に貼る文が、README 3 つと同じ", not (d := [n for n in ("README.md", "README.en.md", "README.zh.md") if ai not in (_ROOT / n).read_text(encoding="utf-8")]), d)
+import tray  # noqa: E402
+import tts_api_window  # noqa: E402
+from html import unescape  # noqa: E402
+got, notes = [], []
+tray.copy_text, tray._notify = got.append, lambda msg, title: notes.append(title)
+menu = next(i for i in tray.build_menu().items if "AI連携" in i.text)
+menu.submenu.items[0](None)
+ok("トレイから AI に貼る文をコピーできる", got == [ai] and notes == ["AI に貼る文をコピーしました"], notes)
+opened = []
+tray._spawn_tts_window = lambda *a: opened.append(a)
+menu.submenu.items[1](None)
+ok("トレイの「使い方を見る」は、窓の AI連携 を開く", opened == [("--ai",)], opened)
+page = tts_api_window._render_html(True)
+ok("読み上げ設定の窓にも同じ文がある", ai in unescape(page) and "FOCUS_AI=true" in page and "FOCUS_AI=true" not in tts_api_window._render_html())
+
+from voice import girl_voice  # noqa: E402
+made = {girl_voice.make() for _ in range(200)}
+ok("女の子の声の説明は、毎回ちがう", len(made) > 100 and not any("おまかせ" in d for d in made), len(made))
+d = girl_voice.make("低め", "甘い", "少女", None)
+ok("選んだ所はそのまま使う", d.startswith("低めの声で甘い感じの少女、"), d)
+one = ("低め", "甘い", "少女", "クールで淡々とした")
+ok("全部選んでも止まらない", girl_voice.make(*one, avoid=girl_voice.make(*one)) == girl_voice.make(*one))
 faces = {p.stem[5:] for p in (_ROOT / "assets/noa").glob("face_*.png")}
 ok("表情が全部ある", not (d := [n for n, s in steps + [(x["q"], x) for x in FAQ] if s.get("f", "normal") not in faces]), d)
 js = mascot._mascot_js()

@@ -1,11 +1,9 @@
 """一括生成の本体 (オーケストレーター + 機能別ヘルパー)。"""
 import os
 import time
-import traceback
 from pathlib import Path
 
 import gradio as gr
-import numpy as np
 import pandas as pd
 import soundfile as sf
 
@@ -14,12 +12,15 @@ from engine.text_utils import normalize_tts_text
 from engine.audio_utils import (
     trim_silence, trim_interior_pauses, adjust_speed, check_audio_duration,
 )
+from engine.remote_v5_engine import DaemonUnavailable
+from engine.say_error import num, say_error
 from . import state
 from .state import (
     SCRIPT_COLUMNS, RESULT_COLUMNS, generated_audio, voice_check_cache,
     speech_check_cache, generation_context,
 )
 from .checks import run_voice_check, build_result_table
+from .script_io import script_rows
 
 
 def assign_voice_to_char(char_name, voice_name, mapping_state):
@@ -27,7 +28,10 @@ def assign_voice_to_char(char_name, voice_name, mapping_state):
     if char_name and voice_name:
         mapping[char_name] = voice_name
     display = "\n".join([f"  {k} → {v}" for k, v in mapping.items()])
-    return mapping, f"現在の割り当て:\n{display}" if display else "割り当てなし"
+    msg = f"現在の割り当て:\n{display}" if display else "割り当てなし"
+    if not (char_name and voice_name):
+        msg = "キャラとボイスの両方を選んでから、「割り当て」を押してください\n\n" + msg
+    return mapping, msg
 
 
 def stop_batch():
@@ -36,22 +40,6 @@ def stop_batch():
 
 
 # ── run_batch_generation の機能別ヘルパー ──
-
-def _normalize_script_df(df_data) -> pd.DataFrame:
-    """Gradio経由で崩れた列順/欠損列/結合セルを補正し、生成対象行だけに絞る。"""
-    df = pd.DataFrame(df_data, columns=SCRIPT_COLUMNS) if not isinstance(df_data, pd.DataFrame) else df_data.copy()
-    # Gradio経由で列順/列名が崩れることがあるので SCRIPT_COLUMNS を強制的に揃える
-    for c in SCRIPT_COLUMNS:
-        if c not in df.columns:
-            df[c] = ""
-    df = df[SCRIPT_COLUMNS]
-    # ファイル名が空の行は読み込み時にも除外しているが、編集後にも残り得るのでここでも除外
-    df = df[df["ファイル名"].astype(str).str.strip() != ""].reset_index(drop=True)
-    # Re-apply forward fill (Gradio may lose it when passing data)
-    for col in ["ID", "キャラ(性格)"]:
-        df[col] = df[col].replace("", np.nan).ffill().fillna("")
-    return df
-
 
 def _load_clone_settings(vc, clone_stable: bool, warn_once: bool):
     """クローン安定化の設定を解決する。返す clone_prompt は常に None、temperature は v5 では使われない。
@@ -131,7 +119,7 @@ def _build_status_message(df, total, skipped, stopped, errors, max_sec) -> str:
                 lines.append(f"  ... 他{len(over)-20}件")
             msg += head + "\n" + "\n".join(lines)
     if errors:
-        msg += "\n\nエラー:\n" + "\n".join(errors[:10])
+        msg += "\n\n作れなかった行:\n" + "\n".join(errors[:10])
     return msg
 
 
@@ -191,7 +179,7 @@ def _autosave_wavs(df, msg) -> str:
             saved += 1
         msg += f"\n{saved}ファイルを自動保存 → {out_path}"
     except Exception as e:
-        msg += f"\n自動保存エラー: {e}"
+        msg += f"\n自動保存できませんでした。{say_error(e)}"
     return msg
 
 
@@ -211,7 +199,8 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
 
     mark_generating(True)  # トレイアイコン走る
     try:
-        df = _normalize_script_df(df_data)
+        df = script_rows(df_data)
+        max_sec = num(max_sec, 0.0)
         eng = get_engine()
         total = len(df)
         errors = []
@@ -257,8 +246,8 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
 
             try:
                 vc = vm.load_voice(voice_name)
-            except Exception:
-                errors.append(f"行{i+1}: ボイス '{voice_name}' が見つかりません")
+            except Exception as e:
+                errors.append(f"行{i+1}: {say_error(e)}")
                 continue
 
             # Touch voice once per voice in this batch
@@ -338,9 +327,14 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
                         # Fast mode: generation + trim only, no Whisper check
                         monitor.log_step(f"行{i+1} {char_name}「{text[:10]}」({gen_time:.1f}s / {audio_sec:.1f}s)")
                         break
+            except DaemonUnavailable as e:  # 残りの行も同じ理由で失敗するので、ここでやめる
+                errors.append(f"行{i+1}: {e}")
+                monitor.log_step(f"行{i+1}: {e}")
+                break
             except Exception as e:
-                errors.append(f"行{i+1}: 生成エラー - {e}")
-                monitor.log_step(f"行{i+1} エラー: {e}")
+                why = say_error(e)
+                errors.append(f"行{i+1}: {why}")
+                monitor.log_step(f"行{i+1}: {why}")
 
         # Build result table using cached voice checks (no re-check)
         result_df = build_result_table(df, check_rows=[], max_sec=float(max_sec or 0.0))
@@ -354,5 +348,6 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
         return msg, result_df
     except Exception as e:
         mark_generating(False)
-        monitor.finish(f"一括生成エラー")
-        return f"一括生成エラー: {e}\n{traceback.format_exc()}", pd.DataFrame(columns=RESULT_COLUMNS)
+        msg = f"一括生成できませんでした。{say_error(e)}"
+        monitor.finish(msg)
+        return msg, pd.DataFrame(columns=RESULT_COLUMNS)

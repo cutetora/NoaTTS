@@ -19,6 +19,7 @@ from starlette.routing import Mount, Route
 
 from config import BASE_DIR
 from engine.engine_control import cfg, get_engine
+from engine.say_error import UserError, say_error
 from ui import mascot
 from . import synth as sy
 
@@ -146,7 +147,10 @@ def _file(p: Path, headers: dict) -> Response:
 def _local(req: Request) -> bool:
     """他の Web ページから叩かせない (DNS リバインディングも Host で防ぐ)"""
     host, org = req.headers.get("host", ""), req.headers.get("origin")
-    return host.split(":")[0] in ("127.0.0.1", "localhost") and (not org or org.split("//")[-1] == host)
+    if host.split(":")[0] not in ("127.0.0.1", "localhost"):
+        return False
+    # Origin はブラウザの拡張機能に書き換えられることがある。自分のページからかは Sec-Fetch-Site で先に見る
+    return req.headers.get("sec-fetch-site") == "same-origin" or not org or org.split("//")[-1] == host
 
 
 def _api(fn, body: str = ""):
@@ -163,12 +167,14 @@ def _api(fn, body: str = ""):
                 arg = (req,)
             r = await run_in_threadpool(fn, *arg)
             return r if isinstance(r, Response) else JSONResponse(r, headers=NO_STORE)
+        except UserError as e:
+            return JSONResponse({"error": str(e)}, 400)
         except FileNotFoundError:
             return JSONResponse({"error": "見つかりません"}, 404)
         except Conflict as e:
             return JSONResponse({"error": str(e)}, 409)
         except Exception as e:
-            return JSONResponse({"error": str(e)}, 400)
+            return JSONResponse({"error": say_error(e)}, 400)
     return handler
 
 

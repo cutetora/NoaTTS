@@ -27,6 +27,8 @@ from engine.text_utils import normalize_tts_text
 from voice.preset_manager import save_preset, load_preset, list_presets
 import engine.models_catalog as mcat
 from engine import style_palette
+from engine.ai_prompt import ai_prompt
+from engine.say_error import say_error
 import script_page
 
 import engine.engine_control as ec
@@ -84,7 +86,7 @@ def download_selected_model(repo_id):
         mcat.download_model(repo_id)
         return f"ダウンロード完了: {repo_id}"
     except Exception as e:
-        return f"ダウンロード失敗: {repo_id} ({e})"
+        return f"{repo_id} をダウンロードできませんでした。ネットの接続とディスクの空きを確かめてください（詳しい原因: {type(e).__name__}）"
 
 
 def use_selected_model(repo_id):
@@ -93,6 +95,7 @@ def use_selected_model(repo_id):
     if not repo_id:
         return "モデルを選択してください"
     try:
+        import urllib.error
         import urllib.request
         port = os.environ.get("NOATTS_HTTP_PORT", "7870")
         req = urllib.request.Request(
@@ -101,8 +104,10 @@ def use_selected_model(repo_id):
             headers={"Content-Type": "text/plain; charset=utf-8"})
         r = json.loads(urllib.request.urlopen(req, timeout=180).read().decode("utf-8"))
         if not r.get("ok"):
-            return f"切り替えに失敗しました: {r.get('error', '')}"
+            return f"{repo_id} に切り替えられませんでした。前のモデルのまま使えます"
         return f"使用モデルを切り替えました: {repo_id}"
+    except urllib.error.HTTPError:  # 読み上げは動いていて、切り替えだけ失敗した
+        return f"{repo_id} に切り替えられませんでした。前のモデルのまま使えます"
     except Exception:
         cfg.irodori_v5_checkpoint = repo_id
         cfg.save()
@@ -314,7 +319,7 @@ def build_ui():
                         lines.append(f"  {char_name} → {voice_name} [{vc_cfg.voice_type}] {warning_str}")
                         lines.append(f"    seed={seed_str}  話速={speed_str}  最大ポーズ={pause_str}  話し方={caption_str}")
                     except Exception as e:
-                        lines.append(f"  {char_name} → {voice_name}: エラー {e}")
+                        lines.append(f"  {char_name} → {voice_name}: ⚠️ {say_error(e)}")
                 return gr.update(value="\n".join(lines), visible=True)
 
             check_stable_btn.click(
@@ -426,6 +431,26 @@ def build_ui():
                 _export_ng,
                 inputs=[script_df, export_dir],
                 outputs=[export_status, ng_export_file],
+            )
+
+        # ──────────────────────────────────
+        # AI連携 (Claude Code・Codex などに貼る文)
+        # ──────────────────────────────────
+        with gr.Tab("AI連携"):
+            gr.Markdown(
+                "### AI に、返事を声で読ませる\n"
+                "1. 下の文を右上のボタンでコピーして、AI に貼り付けて送ります\n"
+                "2. コマンドを動かしていいか聞かれたら、送り先が `127.0.0.1`（このパソコンの中）なのを確かめて許可します\n"
+                "3. 「つながりました」と聞こえたら完成です\n\n"
+                "**使えるのは、このパソコンの中でコマンドを動かせる AI です**（Claude Code・Codex・Gemini CLI・Cursor など）。"
+                "ブラウザやスマホで開く ChatGPT・Claude・Gemini は、このパソコンにつなげないので喋れません。"
+            )
+            gr.Textbox(value=ai_prompt(), label="AI に貼る文", lines=18, max_lines=30, interactive=False,
+                       buttons=["copy"], elem_id="tut-ai-prompt")
+            gr.Markdown(
+                "**いつも喋らせるには**: 会話を新しくすると忘れるので、この文を AI の設定ファイルにも書いておきます。"
+                "Claude Code は `CLAUDE.md`、Codex は `AGENTS.md`、Gemini CLI は `GEMINI.md` です。"
+                "AI に「この文を設定ファイルに書いておいて」と頼んでも書いてくれます。"
             )
 
         # ──────────────────────────────────

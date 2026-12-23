@@ -7,7 +7,10 @@ UIクリックなのでコストは無視できる。app.py の cfg インスタ
 import json
 from pathlib import Path
 
+import gradio as gr
+
 from config import AppConfig
+from engine.say_error import UserError, checked_name, say_error
 
 
 def _presets_dir() -> Path:
@@ -15,9 +18,10 @@ def _presets_dir() -> Path:
 
 
 def save_preset(name, mapping_state):
-    if not name:
-        return "プリセット名を入力してください"
     try:
+        name = checked_name(name, "プリセット名")
+        if not mapping_state:
+            raise UserError("キャラとボイスの割り当てがまだありません。③で割り当ててから保存してください")
         preset_dir = _presets_dir()
         preset_dir.mkdir(parents=True, exist_ok=True)
         data = {"mapping": mapping_state or {}}
@@ -26,18 +30,23 @@ def save_preset(name, mapping_state):
         )
         return f"プリセット '{name}' を保存しました"
     except Exception as e:
-        return f"エラー: {e}"
+        return f"保存できませんでした。{say_error(e)}"
 
 
 def load_preset(name):
+    """読めない時は、今の割り当てを変えない。"""
+    if not name:
+        return gr.update(), "プリセットを選択してください"
     try:
         path = _presets_dir() / f"{name}.json"
+        if not path.is_file():
+            raise UserError(f"プリセット「{name}」が見つかりません。消された可能性があります")
         data = json.loads(path.read_text(encoding="utf-8"))
         mapping = data.get("mapping", {})
         display = "\n".join([f"  {k} → {v}" for k, v in mapping.items()])
         return mapping, f"プリセット '{name}' を読み込みました\n{display}"
     except Exception as e:
-        return {}, f"読み込みエラー: {e}"
+        return gr.update(), f"読み込めませんでした。{say_error(e)}"
 
 
 def list_presets():

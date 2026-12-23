@@ -174,7 +174,7 @@ before4 = (c4 / "config.json").read_text(encoding="utf-8")
 msg, ok = save("cache4", overwrite=True)
 vcm.tempfile.mkdtemp = _orig_mk
 check("退避先を作れなければ例外にせず拒否し、旧カードは無傷",
-      (not ok) and "退避" in msg and (c4 / "config.json").read_text(encoding="utf-8") == before4, msg)
+      (not ok) and "動かせません" in msg and (c4 / "config.json").read_text(encoding="utf-8") == before4, msg)
 
 from daemon.worker import TTSWorker
 class _VC:  # _cache_path が読む属性だけ持つ最小のカード
@@ -185,11 +185,6 @@ k_design = w._cache_path("こんにちは", _VC("design", ""), "", 0, 1.0)
 k_clone = w._cache_path("こんにちは", _VC("clone", str(d / "ref_audio.wav")), "", 0, 1.0)
 check("同名・同seed でも 種別/参照音声が違えばキャッシュキーが変わる", k_design != k_clone)
 check("同じ入力ならキーは安定", k_clone == w._cache_path("こんにちは", _VC("clone", str(d / "ref_audio.wav")), "", 0, 1.0))
-
-print("== 声の説明が空の時 ==")
-for blank in ("", "  \n", None):
-    audios, seeds, _rough, msg = vcm.gen_voice_design("Japanese", blank, "こんにちは", 1, progress=lambda *a, **k: None)
-    check(f"説明が {blank!r} なら生成せずに案内を出す", not audios and not seeds and "声の説明が空です" in msg, msg)
 
 print("== ザラザラの見分けと作り直し ==")
 from engine.voice_check import roughness

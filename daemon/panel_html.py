@@ -110,6 +110,7 @@ urllib.request.urlopen("http://127.0.0.1:__PORT__/say",
 
 <script>
 const PORT = __PORT__;
+const JA = {"empty text":"読む文が空です", "nothing to speak after cleanup":"読める文字がありません（絵文字や記号だけの文は読めません）"};
 const base = "http://127.0.0.1:" + PORT;
 
 async function refresh() {
@@ -123,7 +124,7 @@ async function refresh() {
       + (j.speaking ? " (読み上げ中)" : "");
   } catch (e) {
     dot.className = "dot off";
-    st.textContent = "daemon に接続できません (停止中?)";
+    st.textContent = "読み上げに繋がりません（止まっています）";
   }
 }
 
@@ -136,15 +137,15 @@ async function say() {
     const r = await fetch(base + "/say", { method:"POST",
       headers:{"Content-Type":"text/plain; charset=utf-8"}, body:t });
     const j = await r.json();
-    msg.textContent = j.ok ? ("読み上げ開始 (" + j.chars + "字)") : ("エラー: " + (j.error||""));
-  } catch (e) { msg.textContent = "送信失敗: " + e; }
+    msg.textContent = j.ok ? ("読み上げ開始 (" + j.chars + "字)") : (JA[j.error] || "読み上げできませんでした: " + (j.error||""));
+  } catch (e) { msg.textContent = "読み上げに繋がりません。トレイの NoaTTS を起動してください"; }
   refresh();
 }
 
 async function stop() {
   const msg = document.getElementById("msg");
   try { await fetch(base + "/stop", { method:"POST" }); msg.textContent = "中断しました。"; }
-  catch (e) { msg.textContent = "中断失敗: " + e; }
+  catch (e) { msg.textContent = "読み上げに繋がりません。トレイの NoaTTS を起動してください"; }
   refresh();
 }
 
