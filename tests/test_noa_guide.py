@@ -61,13 +61,18 @@ ok("トレイの「使い方を見る」は、窓の AI連携 を開く", opened
 page = tts_api_window._render_html(True)
 ok("読み上げ設定の窓にも同じ文がある", ai in unescape(page) and "FOCUS_AI=true" in page and "FOCUS_AI=true" not in tts_api_window._render_html())
 
-from voice import girl_voice  # noqa: E402
-made = {girl_voice.make() for _ in range(200)}
-ok("女の子の声の説明は、毎回ちがう", len(made) > 100 and not any("おまかせ" in d for d in made), len(made))
-d = girl_voice.make("低め", "甘い", "少女", None)
+from voice.random_desc import BOY, GIRL, PARTS, make  # noqa: E402
+for who in (GIRL, BOY):
+    made = {make(who) for _ in range(200)}
+    ok(f"{who}の説明は、毎回ちがう", len(made) > 100 and not any("おまかせ" in d for d in made), len(made))
+    ages = [a for w in PARTS if w != who for a in PARTS[w]["年ごろ"]]
+    ok(f"{who}に、もう片方の年ごろが混ざらない", not (d := [m for m in made if any(f"感じの{a}、" in m for a in ages)]), d[:2])
+ok("おまかせの少年は、高めにしない", not (d := [m for m in (make(BOY, age="少年") for _ in range(200)) if m.startswith("高め")]), d[:2])
+ok("両方とも同じ順の欄", list(PARTS[GIRL]) == list(PARTS[BOY]))
+d = make(GIRL, "低め", "甘い", "少女", None)
 ok("選んだ所はそのまま使う", d.startswith("低めの声で甘い感じの少女、"), d)
 one = ("低め", "甘い", "少女", "クールで淡々とした")
-ok("全部選んでも止まらない", girl_voice.make(*one, avoid=girl_voice.make(*one)) == girl_voice.make(*one))
+ok("全部選んでも止まらない", make(GIRL, *one, avoid=make(GIRL, *one)) == make(GIRL, *one))
 faces = {p.stem[5:] for p in (_ROOT / "assets/noa").glob("face_*.png")}
 ok("表情が全部ある", not (d := [n for n, s in steps + [(x["q"], x) for x in FAQ] if s.get("f", "normal") not in faces]), d)
 js = mascot._mascot_js()

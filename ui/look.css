@@ -46,6 +46,8 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 #top-state .st-model::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#5fb87f;vertical-align:1px}#top-state .st-model.wait::before{background:var(--gold)}#top-state .st-model.ng::before{background:var(--warn)}
 #top-state :is(.st-model,.st-now){display:inline-block;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--muted)}
 #top-state .st-now{margin-left:18px!important}#top-state .st-now.on{color:var(--ink)}
+/* 1 秒ごとの更新で Gradio の進捗表示が一瞬入る。消しておかないと帯の高さが変わり、ページ全体が上下に揺れる */
+[data-look] #topbar [data-testid=status-tracker]{display:none!important}
 [data-look] #top-state,[data-look] #top-state *{position:static!important}
 [data-look] #topbar #top-state i{position:absolute!important;position:absolute;left:0;bottom:-1px;height:3px;background:var(--go);transition:width .4s}
 #look{display:flex;padding:2px;border-radius:var(--r);background:var(--sink);border:1px solid var(--line)}
@@ -58,6 +60,8 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 /* 進捗の記録 */
 [data-look] #top-log{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0}
 [data-look] #top-log .label-wrap{font-size:var(--text-sm);color:var(--muted)}
+/* 記録が増えても、下の画面がずれないように高さを決めておく */
+[data-look] #top-log textarea{height:180px!important;overflow-y:auto!important}
 
 /* タブは文字と下線だけ */
 [data-look] button[role=tab]{border:0;border-radius:0;background:none;color:var(--muted);font-weight:500}
@@ -100,6 +104,13 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 [data-look] .gradio-container button.go{background:var(--go);color:var(--gof);border-color:transparent}[data-look] .gradio-container button.go:hover{background:var(--goh)}
 [data-look=a] .gradio-container button.go::before{content:"";width:10px;height:10px;margin-right:9px;border-radius:50%;background:#fff;flex:none}
 [data-look] .gradio-container button:is(.primary,.secondary){box-shadow:none}
+
+/* 2 つを並べて切り替えるボタン (女の子の声 / 男の子の声) */
+[data-look] .seg .wrap{display:inline-flex;gap:0;padding:2px;background:var(--sink);border:1px solid var(--line);border-radius:var(--r)}
+[data-look] .seg label{padding:5px 18px;border:0;border-radius:var(--r);background:none;color:var(--muted);cursor:pointer}
+[data-look] .seg label:hover{color:var(--ink)}[data-look] .seg label.selected{background:var(--pick);color:var(--onpick)}
+[data-look] .seg label span{margin:0}[data-look] .seg input{position:absolute;opacity:0;width:0;height:0}
+[data-look] .seg label:has(:focus-visible){outline:2px solid var(--sky);outline-offset:1px}
 
 /* 話し方のボタン: 塗らずに文字だけ。押した時だけ塗る */
 [data-look] .gradio-container .sty-chip{border-color:transparent}
