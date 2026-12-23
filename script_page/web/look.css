@@ -1,0 +1,68 @@
+/* 見た目は 2 つ。<html data-look="a"> = 暗い (録音ソフト風)、"c" = 明るい (ノアの色)。置き場所と操作は app.css のまま */
+#look{margin:0;flex:none}
+
+/* ── A 録音ソフト風 ── 色は役の色と、作るボタンの赤だけ。箱をやめて線で区切る */
+[data-look=a]{--bg:#1b1b1b;--panel:#232323;--raise:#323232;--line:#3c3c3c;--ink:#e4e4e1;--mid:#c6c6c2;--muted:#a0a09b;--rose:#c93a2b;--roseh:#dc4a3a;--rose2:#e4e4e1;--sky:#e4e4e1;--ok:#e4e4e1;--warn:#f08a5d;
+  --pick:#e4e4e1;--onpick:#1b1b1b;--pickh:#fff;--pickv:#ffffff1f;--hover:#3d3d3d;--hover2:#2a2a2a;--edge:#505050;--edge2:#505050;--sink:#111;--faint:#93938e;--rowh:#212121;--cellh:#202020;--gold:#e3c25c;--chip3:transparent;--chip2:transparent;--chip1:transparent;--sel:#5a5a57;--cuebg:transparent;--cueink:#fff;--dim:#6d6d69;--dim2:#4a4a48;--cellline:#303030;--range:#ffffff12;--this:#383838;--toast:#3a3a3a;--shade:#000a;
+  --say:"BIZ UDGothic","BIZ UDPGothic",Meiryo,sans-serif}
+/* ── C ノアの色 ── 白い衣装と薄紫のフリル。下の帯だけヘッドホンの黒に水色 */
+[data-look=c]{color-scheme:light;--bg:#fff;--panel:#f3f0fa;--raise:#e3ddf3;--line:#d3cbe6;--ink:#24212f;--mid:#443f55;--muted:#635d77;--rose:#0b6f8c;--roseh:#085a72;--rose2:#0b6f8c;--sky:#0b8fb3;--ok:#0b6f8c;--warn:#b8461a;
+  --pick:#24212f;--onpick:#fff;--pickh:#443f55;--pickv:#24212f18;--bright:#000;--hover:#d6cdec;--hover2:#ebe6f6;--edge:#a79bc6;--edge2:#a79bc6;--veil:#24212f12;--veil2:#24212f12;--sink:#fff;--faint:#6f6985;--rowh:#f8f6fc;--cellh:#f8f6fc;--gold:#a87700;--chip3:transparent;--chip2:transparent;--chip1:transparent;--sel:#a9e2f1;--cuebg:#d6f1f8;--cueink:#075268;--dim:#8d85a6;--dim2:#c0b7d6;--cellline:#e4def0;--range:#0b8fb31a;--this:#dcd4ef;--toast:#fff;--shade:#24212f80;
+  --say:"Noto Sans JP","BIZ UDPGothic","Yu Gothic UI",sans-serif}
+
+/* 2 つに共通: 話し方のボタンは塗らずに文字だけ。押した時だけ塗る */
+[data-look=a] .chip,[data-look=c] .chip{height:29px;padding:0 8px;border-color:transparent;color:var(--ink)}
+:is([data-look=a],[data-look=c]) .cat{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+:is([data-look=a],[data-look=c]) #recent .cat{border-top:0}
+:is([data-look=a],[data-look=c]) .cat h3{line-height:29px}
+:is([data-look=a],[data-look=c]) .cat div{gap:1px 3px}
+:is([data-look=a],[data-look=c]) .chip.l3{font-weight:600}
+:is([data-look=a],[data-look=c]) .chip.l1{color:var(--muted)}
+:is([data-look=a],[data-look=c]) .chip:hover{background:var(--veil);border-color:transparent}
+:is([data-look=a],[data-look=c]) .chip[aria-pressed=true]{background:var(--pick);color:var(--onpick)}
+:is([data-look=a],[data-look=c]) .chip[aria-pressed=mixed]{border-color:var(--pick)}
+:is([data-look=a],[data-look=c]) :is(.acts button,.quiet,.pill){background:none;border:1px solid var(--line)}
+:is([data-look=a],[data-look=c]) :is(.acts button,.quiet,.pill):hover{background:var(--hover)}
+:is([data-look=a],[data-look=c]) :is(.tag.role-tag){background:none}
+
+/* 角 */
+[data-look=a] :not(.sw input,#noa){border-radius:2px!important}
+
+[data-look=c] :is(.chip,.acts button,.quiet,.pill,.tag,.on1,.vbtn,.ico,.seg,.seg button,.tabs button,#find,.play,.run,.make,.strip,.strip canvas){border-radius:5px}
+[data-look=c] :is(.row,.role,.take,.now){border-radius:0}
+
+/* 行を線で区切り、選んだ行は左の役の色で示す */
+:is([data-look=a],[data-look=c]) .row{border-bottom:1px solid var(--cellline)}
+:is([data-look=a],[data-look=c]) .row.cur{box-shadow:inset 3px 0 var(--c)}
+:is([data-look=a],[data-look=c]) .role{margin:0 -14px;padding:10px 14px;border-bottom:1px solid var(--cellline)}
+:is([data-look=a],[data-look=c]) .role[aria-current=true]{box-shadow:inset 3px 0 var(--c)}
+:is([data-look=a],[data-look=c]) .vbtn:not(.none){background:none;border:1px solid var(--line)}
+:is([data-look=a],[data-look=c]) .now{background:none;border:1px solid var(--line)}
+:is([data-look=a],[data-look=c]) #addrole{margin-top:10px}
+
+[data-look=a] .wave svg{opacity:.6}
+[data-look=a] .tag:not(.role-tag){background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+[data-look=a] .cue{box-shadow:inset 0 0 0 1px #8a8a86;padding:0 7px}
+[data-look=a] .make:not(.done,.stop)::before{content:"";display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;background:#fff}
+[data-look=a] .strip{background:#141414}
+
+[data-look=c] .top{background:#fff}
+[data-look=c] .now{background:#fff}[data-look=c] .seg{background:#e6e0f4}[data-look=c] .seg button[aria-checked=true]{background:#fff}[data-look=c] .top .seg{background:#efebf8}[data-look=c] .top .seg button[aria-checked=true]{background:#24212f;color:#fff}
+[data-look=c] .tag:not(.role-tag){background:color-mix(in srgb,var(--c) 11%,#fff)}
+[data-look=c] .wave svg{opacity:.5}
+[data-look=c] .dock{background:#1e1b28;border-top:0;--muted:#b5aec9;--warn:#ffb38a}
+[data-look=c] .dock .strip{background:#2b2739}[data-look=c] .run{background:#35304a;color:#fff}[data-look=c] .run:hover{background:#453f5e}
+[data-look=c] .make:not(.stop,.done){background:#5fd3ee;color:#10222a}[data-look=c] .make:hover:not(:disabled){background:#86e0f5;color:#10222a}[data-look=c] .make:is(.stop,.done){background:#35304a;color:#e6e0f4}
+
+/* 塗りを透明にした分、消えてしまう部品を戻す */
+:is([data-look=a],[data-look=c]) .sw input{background:var(--dim)}
+:is([data-look=a],[data-look=c]) .sw input:checked{background:var(--pick)}
+[data-look=a] .sw input:checked::after{background:#1b1b1b}
+:is([data-look=a],[data-look=c]) .wave.old svg{opacity:.22}
+[data-look=c] :is(#find,.read input,.pop input){background:#fff;border:1px solid var(--line)}
+:is([data-look=a],[data-look=c]) .sheet .role{margin:0;padding:3px 3px 3px 10px;background:none;border:1px solid var(--line)}
+:is([data-look=a],[data-look=c]) .sheet .role[aria-current=true]{background:var(--raise)}
+:is([data-look=a],[data-look=c]) .sheet #addrole{margin-top:0}
+[data-look=c]{--ok:#095e77}
+[data-look=c] .gr.new>.gn{color:#0b6f8c}
+@media(min-width:3000px){:is([data-look=a],[data-look=c]) :is(.chip,.cat h3){height:36px;line-height:34px}}

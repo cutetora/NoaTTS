@@ -53,19 +53,6 @@ def _normalize_script_df(df_data) -> pd.DataFrame:
     return df
 
 
-def _retry_instruct_for(attempt: int, instruct: str, emotion: str, row_no: int) -> str:
-    """リトライ段階に応じて instruct を段階的に短縮する (2回目=感情のみ / 3回目=空)。
-    v5 は instruct を生成に使わない (声はカード、感情は caption) ので、実際に効くのはリトライ時の seed の変更。"""
-    if attempt == 2:
-        retry_instruct = emotion if emotion else ""
-        monitor.log_step(f"行{row_no} リトライ2: seed を変えて再生成")
-        return retry_instruct
-    if attempt == 3:
-        monitor.log_step(f"行{row_no} リトライ3: seed を変えて再生成")
-        return ""
-    return instruct
-
-
 def _load_clone_settings(vc, clone_stable: bool, warn_once: bool):
     """クローン安定化の設定を解決する。返す clone_prompt は常に None、temperature は v5 では使われない。
     効くのは _resolve_seed の seed 固定。"""
@@ -91,25 +78,19 @@ def _resolve_seed(vc, clone_stable: bool, attempt: int) -> int:
     return use_seed
 
 
-def _resolve_clone_caption(vc, emotion: str) -> str:
-    """クローンの感情caption (v5 の Style caption) を組み立てる。
-    ボイスカードの既定感情(default_caption) を基底に、台本の「感情」列を重ねる。
-    custom/design では使われない (エンジン側が clone 型のみ caption を反映)。"""
-    base = (getattr(vc, "default_caption", "") or "").strip()
-    emo = (emotion or "").strip()
-    if base and emo:
-        return f"{base}。{emo}"
-    return base or emo
+def resolve_style_caption(vc, emotion: str, instruction: str) -> str:
+    """1 行ぶんの Style caption (v5 の話し方・感情の指示) を組み立てる。クローン・デザインの両方に効く。
+    カードの既定感情 (default_caption) → 台本の「感情」列 → 指示の列 (Qwen3TTSシステムプロンプト) の順に「。」でつなぐ。"""
+    parts = [s.strip() for s in (getattr(vc, "default_caption", ""), emotion, instruction) if s and s.strip()]
+    return "".join(p if p.endswith("。") or i == len(parts) - 1 else p + "。" for i, p in enumerate(parts))
 
 
-def _generate_row_audio(eng, vc, text, retry_instruct, use_seed, clone_prompt,
-                        clone_temp, clone_caption=""):
+def generate_row_audio(eng, vc, text, use_seed, style_caption, clone_prompt=None, clone_temp=-1.0):
     """1行ぶんを生成し、後処理 (無音除去→文中ポーズ短縮→話速調整) まで行う。"""
     wav, sr = eng.generate_for_script_row(
         voice_type=vc.voice_type,
         text=text,
         language=vc.language,
-        instruct=retry_instruct,
         speaker=vc.speaker,
         ref_audio=vc.ref_audio_path,
         ref_text=vc.ref_text,
@@ -117,7 +98,7 @@ def _generate_row_audio(eng, vc, text, retry_instruct, use_seed, clone_prompt,
         seed=use_seed,
         voice_clone_prompt=clone_prompt,
         clone_temperature=clone_temp,
-        clone_caption=clone_caption,
+        clone_caption=style_caption,
         **sample_audio_kw(eng, vc),
     )
     wav = trim_silence(wav, sr)
@@ -220,7 +201,6 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
     speech_check_cache.clear()
     generation_context.clear()
     state.batch_stop_requested = False
-    mark_generating(True)  # トレイアイコン走る
     if hasattr(run_batch_generation, "_touched"):
         run_batch_generation._touched.clear()
 
@@ -229,6 +209,7 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
     if not mapping_state:
         return "キャラ⇔ボイスの割り当てを設定してください", pd.DataFrame(columns=RESULT_COLUMNS)
 
+    mark_generating(True)  # トレイアイコン走る
     try:
         df = _normalize_script_df(df_data)
         eng = get_engine()
@@ -299,10 +280,7 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
             attribute = vc.attribute or char_name
             emotion = str(row["感情"]).strip()
             instruction = str(row["Qwen3TTSシステムプロンプト"]).strip()
-
-            # Build instruct (attribute > emotion > instruction)
-            # NG レポートに残すための文。v5 の生成には使わない (列名は v1 の台本との互換で残している)
-            instruct = type(eng).build_instruct(attribute, emotion, instruction, cfg.instruct_template)
+            style_caption = resolve_style_caption(vc, emotion, instruction)
 
             # Save full generation context for NG analysis
             serif_orig = normalize_tts_text(str(row["セリフ"]))
@@ -312,7 +290,7 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
                 "キャラ属性": attribute,
                 "感情": emotion,
                 "ユーザー指示": instruction,
-                "build_instruct結果": instruct,
+                "Style caption": style_caption,
                 "voice_type": vc.voice_type,
                 "seed": vc.seed,
                 "voice_description": vc.voice_description,
@@ -324,17 +302,12 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
             max_retries = 3 if do_speech_check else 1
             try:
                 for attempt in range(1, max_retries + 1):
-                    # リトライ段階に応じた instruct 短縮 → クローン設定/シード解決 → 生成+後処理
-                    retry_instruct = _retry_instruct_for(attempt, instruct, emotion, i + 1)
+                    # リトライで変えるのは seed だけ。v5 は長い指示でも読み崩れなかったので、指示は外さない
                     clone_prompt, clone_temp = _load_clone_settings(vc, clone_stable, warn_once=(i == 0))
                     use_seed = _resolve_seed(vc, clone_stable, attempt)
 
-                    # クローンは「感情」列+ボイス既定感情を caption (v5 の Style caption) として乗せる
-                    row_caption = _resolve_clone_caption(vc, emotion)
                     t0 = time.time()
-                    wav, sr = _generate_row_audio(
-                        eng, vc, text, retry_instruct, use_seed, clone_prompt, clone_temp,
-                        clone_caption=row_caption)
+                    wav, sr = generate_row_audio(eng, vc, text, use_seed, style_caption, clone_prompt, clone_temp)
                     generated_audio[i] = (wav, sr)
                     gen_time = time.time() - t0
                     audio_sec = len(wav) / sr
@@ -348,20 +321,19 @@ def run_batch_generation(df_data, mapping_state, skip_existing=True, clone_stabl
                             monitor.log_step(f"行{i+1} 音声{actual_sec:.1f}s(想定{expected_max:.1f}s)→再生成")
                             continue
 
-                        label, f0 = run_voice_check(i, expected_text=serif_orig, system_prompt=retry_instruct)
+                        label, f0 = run_voice_check(i, expected_text=serif_orig, style_caption=style_caption)
                         speech_status, transcribed, _detail = speech_check_cache.get(i, ("", "", ""))
 
                         if "✅" in speech_status or attempt == max_retries:
                             generation_context[i]["リトライ回数"] = attempt
                             generation_context[i]["最終結果"] = speech_status
-                            generation_context[i]["最終使用instruct"] = retry_instruct
                             if attempt > 1:
                                 monitor.log_step(f"行{i+1} {char_name}「{text[:10]}」({gen_time:.1f}s) {speech_status} (試行{attempt}回目)")
                             else:
                                 monitor.log_step(f"行{i+1} {char_name}「{text[:10]}」({gen_time:.1f}s) {label} {f0:.0f}Hz {speech_status}")
                             break
                         else:
-                            monitor.log_step(f"行{i+1} {speech_status}→再生成 (試行{attempt}/{max_retries})")
+                            monitor.log_step(f"行{i+1} {speech_status}→seed を変えて再生成 (試行{attempt}/{max_retries})")
                     else:
                         # Fast mode: generation + trim only, no Whisper check
                         monitor.log_step(f"行{i+1} {char_name}「{text[:10]}」({gen_time:.1f}s / {audio_sec:.1f}s)")

@@ -290,14 +290,15 @@ def check_speech_content(
     try:
         model = _get_whisper()
 
-        # Write to temp WAV for Whisper
-        tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-        sf.write(tmp.name, audio.astype(np.float32), sr)
-        tmp.close()
-
-        segments, info = model.transcribe(tmp.name, language="ja", beam_size=3)
+        # ファイルではなく 16kHz モノラルの配列で渡す。faster-whisper 1.2.1 のファイル読み込みは PyAV 19 で
+        # metadata_errors が無くなって落ち、全行が NG になる。
+        pcm = np.asarray(audio, dtype=np.float32)
+        if pcm.ndim > 1:
+            pcm = pcm.mean(axis=1)
+        if sr != 16000:
+            pcm = librosa.resample(pcm, orig_sr=sr, target_sr=16000)
+        segments, info = model.transcribe(pcm, language="ja", beam_size=3)
         transcribed = "".join(seg.text for seg in segments).strip()
-        os.unlink(tmp.name)
 
         audio_duration = len(audio) / sr
 
@@ -325,7 +326,7 @@ def check_speech_content(
                 return "⚠️ 繰り返し", transcribed, (
                     f"セリフが{count}回繰り返されている。"
                     f"期待:「{expected_text}」→ 実際:「{transcribed}」。"
-                    f"原因: システムプロンプトが長すぎるか、短いセリフに対して指示が複雑すぎる可能性"
+                    f"seed を変えて作り直してください"
                 )
 
         # Check: length ratio (transcribed much longer than expected)
@@ -334,7 +335,7 @@ def check_speech_content(
             return "⚠️ 長すぎ", transcribed, (
                 f"書き起こしがセリフの{len_ratio:.1f}倍長い。"
                 f"期待:「{expected_text}」({len(norm_expected)}文字) → 実際:「{transcribed}」({len(norm_transcribed)}文字)。"
-                f"原因: TTSがシステムプロンプトの一部を読み上げたか、余計な音声を生成した可能性"
+                f"余計な音声が入っています。seed を変えて作り直してください"
             )
 
         # Check: similarity (simple character overlap)
@@ -345,13 +346,13 @@ def check_speech_content(
                 return "❌ 大幅ズレ", transcribed, (
                     f"セリフとの一致率{similarity:.0%}。"
                     f"期待:「{expected_text}」→ 実際:「{transcribed}」。"
-                    f"原因: TTSが全く別の内容を生成。セリフ仮名の誤りかモデルのハルシネーション"
+                    f"全く別の内容になっています。セリフ仮名の誤りがないか確かめてください"
                 )
             elif similarity < 0.5:
                 return "⚠️ 内容ズレ", transcribed, (
                     f"セリフとの一致率{similarity:.0%}。"
                     f"期待:「{expected_text}」→ 実際:「{transcribed}」。"
-                    f"原因: 部分的に正しいが一部が欠落または変化している"
+                    f"一部が欠けているか、変わっています"
                 )
 
         return "✅ OK", transcribed, ""

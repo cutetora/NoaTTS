@@ -14,7 +14,7 @@ def build_clone_tab():
             with gr.Column(scale=1):
                 vc_lang = gr.State("Japanese")
                 vc_ref_audio = gr.Audio(label="参照音声 (3〜10秒)", type="filepath", elem_id="tut-ref-audio")
-                vc_bgm_btn = gr.Button("BGM除去 (Demucs)")
+                vc_bgm_btn = gr.Button("BGM除去 (Demucs)", elem_id="tut-bgm-btn")
                 # Irodori は書き起こしを使わない (参照音声だけでまねる)。カードの ref_text 欄のために残して隠す
                 vc_ref_text = gr.Textbox(label="参照音声の書き起こし", visible=False)
                 vc_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。")

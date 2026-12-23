@@ -3,11 +3,11 @@ import pandas as pd
 
 from engine.audio_utils import check_voice_gender, check_speech_content
 from .state import (
-    RESULT_COLUMNS, generated_audio, voice_check_cache, speech_check_cache,
+    RESULT_COLUMNS, generated_audio, generation_context, voice_check_cache, speech_check_cache,
 )
 
 
-def run_voice_check(row_idx: int, expected_text: str = "", system_prompt: str = ""):
+def run_voice_check(row_idx: int, expected_text: str = "", style_caption: str = ""):
     """Run voice quality + speech content check for a single row and cache results."""
     if row_idx in generated_audio:
         wav, sr = generated_audio[row_idx]
@@ -20,20 +20,12 @@ def run_voice_check(row_idx: int, expected_text: str = "", system_prompt: str = 
             # Enrich NG detail with concrete data for Claude Code analysis
             if "✅" not in status:
                 audio_sec = len(wav) / sr
-                text_len = len(expected_text)
-                prompt_len = len(system_prompt) if system_prompt else 0
-                ratio = prompt_len / max(text_len, 1)
-
                 parts = [base_detail] if base_detail else []
-                parts.append(f"[データ] セリフ{text_len}文字 / プロンプト{prompt_len}文字 (比率{ratio:.1f}倍) / 音声{audio_sec:.1f}秒")
-                if system_prompt:
-                    parts.append(f"[使用プロンプト] {system_prompt}")
-                if ratio > 3:
-                    parts.append("[分析] プロンプトがセリフの3倍以上→TTSが混乱しやすい。プロンプトを短縮すべき")
-                if text_len <= 5 and prompt_len > 15:
-                    parts.append("[分析] 短いセリフに長い指示→繰り返しが発生しやすい。指示は5文字以内に")
+                parts.append(f"[データ] セリフ{len(expected_text)}文字 / 指示{len(style_caption)}文字 / 音声{audio_sec:.1f}秒")
+                if style_caption:
+                    parts.append(f"[Style caption] {style_caption}")
                 if transcribed and expected_text in transcribed and len(transcribed) > len(expected_text) * 1.5:
-                    parts.append("[分析] セリフ自体は含まれるが余計な音声あり→プロンプトの言葉が読み上げられた可能性")
+                    parts.append("[分析] セリフ自体は含まれるが余計な音声あり")
                 detail = "\n".join(parts)
             else:
                 detail = base_detail
@@ -61,7 +53,7 @@ def build_result_table(df: pd.DataFrame, check_rows: list[int] | None = None, ma
             audio_sec = len(wav) / sr
             # Only run check if needed
             if check_rows is None or i in check_rows:
-                run_voice_check(i, expected_text=serif, system_prompt=prompt)
+                run_voice_check(i, expected_text=serif, style_caption=generation_context.get(i, {}).get("Style caption", ""))
             label, f0 = voice_check_cache.get(i, ("未チェック", 0.0))
             voice_check = f"{label} ({f0:.0f}Hz)" if f0 > 0 else label
             speech_status, transcribed, _detail = speech_check_cache.get(i, ("", "", ""))

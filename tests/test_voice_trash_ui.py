@@ -25,7 +25,7 @@ if not browser:
     sys.exit(0)
 
 src = (_ROOT / "tts_api_window.py").read_text(encoding="utf-8")
-html = re.search(r'HTML = r"""(.*?)"""', src, re.S).group(1).replace("__EMOJI_PALETTE__", "")
+html = re.search(r'HTML = r"""(.*?)"""', src, re.S).group(1).replace("__STYLE_BUTTONS__", "")
 
 # ── スタブの api (本物の Api と同じ戻り値の形) ──
 STUB = r"""

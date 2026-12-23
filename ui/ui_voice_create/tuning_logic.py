@@ -9,6 +9,7 @@ from pathlib import Path
 
 import gradio as gr
 
+from engine import style_palette
 from engine.engine_control import cfg, vm, monitor, get_engine, sample_audio_kw
 from engine.audio_utils import trim_silence, trim_interior_pauses, adjust_speed
 from voice.voice_creation import test_saved_voice, extract_prompt_cache
@@ -246,19 +247,19 @@ def _tune_seed_random3(name, temp, seed, speed, max_pause, emotion_caption=""):
         return [None]*5 + [gr.update(visible=False)]*5 + [f"エラー: {e}"]
 
 
-# 感情4種セット (各 (caption感情名, テストセリフ))。喜怒哀楽 と もう1系統。
+# 感情4種セット (各 (表示名, テストセリフ, 話し方のボタンの id))。喜怒哀楽 と もう1系統。
 _EMOTION_SAMPLES = [
-    ("喜", "やった〜! ついに完成したよ! めっちゃ嬉しい!"),
-    ("怒", "もう! 何回言わせるの? いい加減にしてよ!"),
-    ("哀", "ごめん…ちょっと一人にしてくれる? 今は無理…"),
-    ("楽", "ふふっ、楽しいね。こうして話してるだけで安心するな。"),
+    ("喜", "やった〜! ついに完成したよ! めっちゃ嬉しい!", "joy"),
+    ("怒", "もう! 何回言わせるの? いい加減にしてよ!", "rage"),
+    ("哀", "ごめん…ちょっと一人にしてくれる? 今は無理…", "sad"),
+    ("楽", "ふふっ、楽しいね。こうして話してるだけで安心するな。", "fun"),
 ]
 # 別系統の4種 (照れ・驚き・眠気・クール)。喜怒哀楽より細やかなニュアンス。
 _EMOTION_SAMPLES2 = [
-    ("照れ", "えっ、そ、そんなこと言われたら…照れちゃうじゃん…"),
-    ("驚き", "ええっ!? 嘘でしょ!? 信じられない、本当に!?"),
-    ("眠気", "ふぁ…あ…もう眠くて…まぶたが…重い…おやすみ…"),
-    ("クール", "ふん。別に。どうでもいいわ、そんなこと。"),
+    ("照れ", "えっ、そ、そんなこと言われたら…照れちゃうじゃん…", "shy"),
+    ("驚き", "ええっ!? 嘘でしょ!? 信じられない、本当に!?", "shock"),
+    ("眠気", "ふぁ…あ…もう眠くて…まぶたが…重い…おやすみ…", "sleepy"),
+    ("クール", "ふん。別に。どうでもいいわ、そんなこと。", "cold"),
 ]
 
 
@@ -277,10 +278,10 @@ def _tune_emotion_set(name, temp, seed, speed, max_pause, emotion_caption, sampl
         extra_cap = (emotion_caption or "").strip()
         n = len(samples)
         monitor.start(f"{set_label}生成: {name} seed={int(seed)}")
-        for idx, (emo, txt) in enumerate(samples):
+        for idx, (emo, txt, chip) in enumerate(samples):
             monitor.update(idx / max(n, 1), f"{idx+1}/{n}: {emo}")
-            # 感情名を caption に。ユーザー指定があれば重ねる(声質指定など)
-            cap = f"{emo}。{extra_cap}" if extra_cap else emo
+            # 「喜」のような名前だけだと声がほとんど変わらないので、声の様子を書いた文で渡す
+            cap = style_palette.say(chip) + extra_cap
             if vc_cfg.voice_type == "clone":
                 results = eng.generate_voice_clone(
                     text=txt, language=vc_cfg.language,
@@ -312,7 +313,7 @@ def _tune_emotion_set(name, temp, seed, speed, max_pause, emotion_caption, sampl
         monitor.finish(f"{set_label}生成完了")
 
         status = f"{set_label}生成完了 (seed={int(seed)})\n"
-        for emo, txt in samples:
+        for emo, txt, _ in samples:
             status += f"  [{emo}] {txt}\n"
         audio_updates = [
             gr.update(value=audios[i], visible=True,
@@ -348,7 +349,7 @@ def _tune_save(name, temp, seed, speed, max_pause, default_caption=""):
         # 既定感情 (この声をこの感情で恒久的に読ませる)。design/clone で読み上げに反映。
         vc_cfg.default_caption = (default_caption or "").strip()
         vm.save_voice(vc_cfg)
-        cap_msg = f", 既定感情「{vc_cfg.default_caption}」" if vc_cfg.default_caption else ""
+        cap_msg = f", 話し方「{vc_cfg.default_caption}」" if vc_cfg.default_caption else ""
         return f"'{name}' の設定を保存しました (temp={temp}, seed={int(seed)}, speed={float(speed)}x, max_pause={float(max_pause)}s{cap_msg})"
     except Exception as e:
         return f"保存エラー: {e}"

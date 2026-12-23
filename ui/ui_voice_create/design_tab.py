@@ -20,16 +20,16 @@ def build_design_tab():
                 vd_desc = gr.Textbox(
                     label="声の説明 (声の特徴を記述)",
                     placeholder="高めの声で可愛い感じの少女、元気でハキハキした話し方",
-                    lines=2,
+                    lines=2, elem_id="tut-design-desc",
                 )
-                vd_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。")
-                vd_btn = gr.Button("サンプル生成", variant="primary")
+                vd_text = gr.Textbox(label="テスト文", value="こんにちは、テスト音声です。", elem_id="tut-design-text")
+                vd_btn = gr.Button("サンプル生成", variant="primary", elem_id="tut-design-gen")
                 vd_status = gr.Textbox(label="ステータス", interactive=False, lines=4)
 
                 # ── Save as character card ──
                 gr.Markdown("#### キャラカードとして保存")
                 with gr.Row():
-                    vd_save_idx = gr.Slider(1, 5, value=1, step=1, label="保存サンプル番号")
+                    vd_save_idx = gr.Slider(1, 5, value=1, step=1, label="保存サンプル番号", elem_id="tut-design-idx")
                     vd_save_name = gr.Textbox(label="キャラ名", placeholder="花子")
                 # 保存対象サンプルのseedを明示 (VoiceDesignは声=seed依存のため再現に必須)
                 vd_save_seed_info = gr.Markdown("*（サンプル未生成）*")
@@ -54,13 +54,13 @@ def build_design_tab():
                 vd_clone_overwrite = gr.Checkbox(
                     label="同名カードがあれば上書きを許可（フォルダを削除して作り直す）",
                     value=False)
-                vd_clone_btn = gr.Button("クローンカードとして保存", variant="secondary")
+                vd_clone_btn = gr.Button("クローンカードとして保存", variant="secondary", elem_id="tut-design-clone")
                 vd_clone_status = gr.Textbox(
                     label="クローン保存結果", interactive=False, lines=3)
 
             # 右カラム: 生成結果(サンプル試聴)
             with gr.Column(scale=1):
-                vd_audio1 = gr.Audio(label="サンプル 1")
+                vd_audio1 = gr.Audio(label="サンプル 1", elem_id="tut-design-result")
                 vd_audio2 = gr.Audio(label="サンプル 2")
                 vd_audio3 = gr.Audio(label="サンプル 3")
                 vd_audio4 = gr.Audio(label="サンプル 4", visible=False)

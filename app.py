@@ -1,7 +1,7 @@
 """
 NoaTTS Voice Studio (Irodori-TTS v5。生成は読み上げ daemon に頼む)
 - Tab1: Voice Creation (VoiceDesign / VoiceClone)
-- Tab2: Script Batch Generation
+- Tab2: Script Page (/script/, script_page/) と Script Batch Generation
 - Tab3: Settings
 """
 
@@ -22,10 +22,12 @@ import soundfile as sf
 from config import AppConfig, BASE_DIR
 from voice.voice_manager import VoiceManager, VoiceConfig
 from engine.audio_utils import process_audio, voicevox_notify, check_voice_gender, check_speech_content, trim_silence, check_audio_duration, adjust_speed, trim_interior_pauses
-from ui.mascot import _mascot_head_html, _mascot_js, _APP_CSS
+from ui.mascot import _mascot_head_html, _mascot_js, _APP_CSS, _WIDE_CSS
 from engine.text_utils import normalize_tts_text
 from voice.preset_manager import save_preset, load_preset, list_presets
 import engine.models_catalog as mcat
+from engine import style_palette
+import script_page
 
 import engine.engine_control as ec
 from engine.engine_control import (
@@ -118,7 +120,7 @@ def _engine_label() -> str:
 def build_ui():
     with gr.Blocks(title="NoaTTS", css=_APP_CSS) as app:
         # マスコットのCSS+HTMLは gr.HTML、JSは末尾の app.load(js=) で実行する。
-        gr.HTML(_mascot_head_html())
+        gr.HTML(_mascot_head_html() + _WIDE_CSS)
         gr.Markdown(f"# NoaTTS — Voice Studio")
         engine_banner = gr.Markdown(f"### 現在のエンジン: **{_engine_label()}**")
 
@@ -156,6 +158,13 @@ def build_ui():
                 build_tuning_panel()
 
         # ──────────────────────────────────
+        # 台本ページ (/script/)。開くとそのまま移る
+        # ──────────────────────────────────
+        with gr.Tab("台本") as script_tab:
+            gr.Markdown("[台本ページを開く](/script/)")
+        script_tab.select(None, js="() => { location.href = '/script/'; }")
+
+        # ──────────────────────────────────
         # Tab 2: Script Batch Generation
         # ──────────────────────────────────
         with gr.Tab("セリフ一括生成"):
@@ -182,7 +191,8 @@ def build_ui():
                 wrap=True,
             )
 
-            # Character list for mapping
+            # ③ Character-Voice mapping
+            gr.Markdown("### ③ キャラ⇔ボイス紐付け", elem_id="tut-batch-3")
             char_dd = gr.Dropdown(choices=[], label="キャラ選択", interactive=True)
 
             script_load_btn.click(
@@ -213,8 +223,6 @@ def build_ui():
                 outputs=[script_df],
             )
 
-            # ③ Character-Voice mapping
-            gr.Markdown("### ③ キャラ⇔ボイス紐付け", elem_id="tut-batch-3")
             with gr.Row():
                 map_voice_dd = gr.Dropdown(choices=vm.get_voice_choices(), label="ボイス", interactive=True)
                 map_assign_btn = gr.Button("割り当て")
@@ -304,7 +312,7 @@ def build_ui():
                         warning_str = " ".join(warnings) if warnings else "✅安定"
 
                         lines.append(f"  {char_name} → {voice_name} [{vc_cfg.voice_type}] {warning_str}")
-                        lines.append(f"    seed={seed_str}  話速={speed_str}  最大ポーズ={pause_str}  既定感情={caption_str}")
+                        lines.append(f"    seed={seed_str}  話速={speed_str}  最大ポーズ={pause_str}  話し方={caption_str}")
                     except Exception as e:
                         lines.append(f"  {char_name} → {voice_name}: エラー {e}")
                 return gr.update(value="\n".join(lines), visible=True)
@@ -321,7 +329,7 @@ def build_ui():
             with gr.Row():
                 batch_skip_existing = gr.Checkbox(label="未生成のみ (既存WAVスキップ)", value=True)
                 batch_clone_stable = gr.Checkbox(label="クローン安定化 (seed固定)", value=True)
-                batch_check_opt = gr.Checkbox(label="セリフチェック (Whisper照合)", value=False)
+                batch_check_opt = gr.Checkbox(label="セリフチェック (Whisper照合)", value=False, elem_id="tut-batch-check")
                 batch_only_star = gr.Checkbox(label="★ のみ生成 (おすすめ列が★の行のみ)", value=False)
             with gr.Row():
                 batch_max_sec = gr.Number(label="1行最大秒数", info="0=無効 / 例:5.0=超過行に⚠️警告", value=0.0, precision=1)
@@ -489,6 +497,7 @@ def build_ui():
         # マスコット(ノア)注入JSを load イベントで確実に発火させる。
         # Blocks(js=) は Gradio6.2 で発火しないことがあるため app.load(js=) を使う。
         app.load(None, None, None, js=_mascot_js())
+        app.load(None, None, None, js="() => {" + style_palette.js() + "}")
 
     return app
 
@@ -503,5 +512,7 @@ if __name__ == "__main__":
     # queue() を有効化: 5シード探索/喜怒哀楽4種など数十秒かかる生成でも
     # リクエストがタイムアウトせず順次処理される (特にボイスデザインは初回に元モデルの読み込みがある)。
     app.queue(default_concurrency_limit=1)
-    app.launch(server_name="127.0.0.1", server_port=7860,
-               favicon_path=str(_favicon) if _favicon.exists() else None)
+    server, _, _ = app.launch(server_name="127.0.0.1", server_port=int(os.environ.get("NOATTS_UI_PORT") or 7860),
+                              favicon_path=str(_favicon) if _favicon.exists() else None, prevent_thread_lock=True)
+    script_page.attach(server)
+    app.block_thread()

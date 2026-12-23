@@ -5,7 +5,7 @@
   - タスクトレイにアニメーションアイコン表示
     - walk: 通常
     - run : TTS生成中
-    - idle: モデル退避中 (静止)
+    - idle: 読み上げが止まっている (モデル退避中もこれ。静止)
   - 左クリック: 専用ウインドウを開く (pywebview)
   - 右クリック: メニュー
 """
@@ -58,55 +58,6 @@ DEFAULT_ICONSET = {
     "idle": [frame_idle],
 }
 
-# ボイス名 -> アイコンセット のキャッシュ ({} = 未解決, None = デフォルト使用)
-_iconset_cache: dict = {}
-
-
-def _resolve_voice_iconset(voice_name: str) -> dict:
-    """トレイアイコンは全ボイス共通でデフォルト(この子)に統一する。
-
-    以前は voices/<名>/ の個別アイコンを優先していた(案B)が、アプリ共通の
-    マスコットに統一したいので、常にデフォルトを返す。
-    (個別アイコン対応を復活させたい場合はこの早期 return を外す)
-    """
-    return DEFAULT_ICONSET
-
-    # --- 以下、個別アイコン対応 (現在は無効) ---
-    if not voice_name:
-        return DEFAULT_ICONSET
-    if voice_name in _iconset_cache:
-        return _iconset_cache[voice_name]
-
-    vdir = VOICES_DIR / voice_name
-    iconset = dict(DEFAULT_ICONSET)  # まずデフォルトで埋める
-    found_any = False
-
-    if vdir.is_dir():
-        # 1枚絵 icon.png (全状態の基本フォールバック)
-        icon_png = vdir / "icon.png"
-        static_img = None
-        if icon_png.exists():
-            try:
-                static_img = Image.open(icon_png)
-                found_any = True
-            except Exception:
-                static_img = None
-
-        for st in ("walk", "run", "love", "idle"):
-            st_dir = vdir / st
-            frames = load_frames(st_dir) if st_dir.is_dir() else []
-            if frames:
-                iconset[st] = frames
-                found_any = True
-            elif static_img is not None:
-                iconset[st] = [static_img]
-            # else: デフォルトのまま
-
-    result = iconset if found_any else DEFAULT_ICONSET
-    _iconset_cache[voice_name] = result
-    return result
-
-
 def get_active_voice() -> str:
     try:
         return ACTIVE_VOICE_FILE.read_text(encoding="utf-8").strip()
@@ -117,7 +68,8 @@ def get_active_voice() -> str:
 # ── 状態 ──
 state = {
     "love_mode": False,   # 媚モード手動トグル
-    "idle_mode": False,   # モデル退避中
+    "unload_warned": 0.0, # 生成中にモデル退避を押された時刻 (続けてもう一度押したら止める)
+    "unloading": False,   # モデル退避・再ロードの処理中
     "gradio_proc": None,  # subprocess
     "daemon_proc": None,  # トレイが起動した読み上げ daemon (起動中の二重起動を防ぐ)
     "icon": None,         # pystray.Icon (通知用)
@@ -282,17 +234,55 @@ def toggle_love_mode(icon=None, item=None):
     state["love_mode"] = not state["love_mode"]
 
 
-def toggle_idle(icon=None, item=None):
-    """モデル退避を切替 (再ロードはアプリ側で自動)"""
-    import urllib.request
-    state["idle_mode"] = not state["idle_mode"]
-    if state["idle_mode"]:
-        # Gradio API経由でアンロードを呼ぶ手段がないため、
-        # state file 経由でアプリへの指示を残す (簡易実装)
-        try:
-            (ASSETS / "_unload_request.txt").write_text("1", encoding="utf-8")
-        except Exception:
-            pass
+def _daemon_generating() -> bool:
+    """Voice Studio の生成中か (読み上げ中は含めない)。"""
+    try:
+        import json
+        import urllib.request
+        with urllib.request.urlopen(TTS_API_URL + "/health", timeout=3) as r:
+            h = json.loads(r.read().decode("utf-8"))
+        if h.get("speaking"):
+            return False
+        if h.get("busy_voices"):
+            return True
+        return STATE_FILE.read_text(encoding="utf-8").strip() == "run"
+    except Exception:
+        return False
+
+
+def _notify(msg: str, title: str):
+    try:
+        state["icon"].notify(msg, title)
+    except Exception:
+        pass
+
+
+def toggle_unload(icon=None, item=None):
+    """モデル退避 = 読み上げ daemon を止める。再ロード = 起動する。
+    モデルはボイスデザイン用も含めて daemon が持っているので、プロセスごと止めるのが確実。"""
+    if state["unloading"]:
+        return
+    state["unloading"] = True
+    threading.Thread(target=_do_toggle_unload, daemon=True).start()
+
+
+def _do_toggle_unload():
+    try:
+        if not port_open(TTS_API_PORT):
+            _start_daemon_if_needed()
+            return
+        if _daemon_generating() and time.time() - state["unload_warned"] > 20:
+            state["unload_warned"] = time.time()
+            _notify("止めてもよければ、もう一度「モデル退避」を押してください。", "音声を生成しています")
+            return
+        state["unload_warned"] = 0.0
+        state["daemon_proc"] = None  # 自分で止めたのを、起動の失敗として知らせない
+        _stop_daemon()
+        _daemon_check["ts"] = 0.0  # アイコンをすぐ切り替える
+        if port_open(TTS_API_PORT):
+            _notify("読み上げ設定の「停止」を試してください。", "モデルを退避できませんでした")
+    finally:
+        state["unloading"] = False
 
 
 def open_output_folder(icon=None, item=None):
@@ -403,8 +393,6 @@ def get_current_state() -> str:
         return "idle"
     if state["love_mode"]:
         return "love"
-    if state["idle_mode"]:
-        return "idle"
     try:
         s = STATE_FILE.read_text(encoding="utf-8").strip()
         if s in ("run", "walk", "love", "idle"):
@@ -418,19 +406,16 @@ _FRAME_MS = {"walk": FRAME_MS_WALK, "run": FRAME_MS_RUN, "love": FRAME_MS_LOVE}
 
 
 def animate(icon: pystray.Icon):
-    """フレームを差し替え続ける。アクティブボイスのアイコンセットを使う (案B)。"""
+    """フレームを差し替え続ける。"""
     idx = {"walk": 0, "run": 0, "love": 0, "idle": 0}
-    last_voice = None
+    menu_alive = None
     while state["running"]:
-        voice = get_active_voice()
-        if voice != last_voice:
-            # ボイスが変わったらインデックスをリセット (フレーム数が違うため)
-            idx = {"walk": 0, "run": 0, "love": 0, "idle": 0}
-            last_voice = voice
-        iconset = _resolve_voice_iconset(voice)
-
         mode = get_current_state()
-        frames = iconset.get(mode) or DEFAULT_ICONSET.get(mode) or [frame_idle]
+        # メニューの文字は開く時に作り直されないので、daemon が起きた・止まった時に作り直す
+        if _daemon_check["alive"] != menu_alive:
+            menu_alive = _daemon_check["alive"]
+            icon.update_menu()
+        frames = DEFAULT_ICONSET.get(mode) or [frame_idle]
         icon.icon = frames[idx[mode] % len(frames)]
         idx[mode] += 1
 
@@ -450,8 +435,8 @@ def build_menu():
         pystray.MenuItem("🎤 ボイス選択", build_voice_submenu()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(
-            lambda item: "▶️ モデル再ロード" if state["idle_mode"] else "💤 モデル退避",
-            toggle_idle,
+            lambda item: "💤 モデル退避" if _daemon_check["alive"] else "▶️ モデル再ロード",
+            toggle_unload,
         ),
         pystray.MenuItem("📁 出力フォルダを開く", open_output_folder),
         pystray.Menu.SEPARATOR,
@@ -502,8 +487,8 @@ def _watch_daemon_start(proc):
         time.sleep(1)
     else:
         return
-    if not state["running"]:
-        return  # アプリを閉じる途中で止めた
+    if not state["running"] or state["daemon_proc"] is not proc:
+        return  # アプリを閉じる途中・モデル退避で止めた
     if sys.version_info < (3, 12):
         # NoaTTS.exe (古いビルド) や pyw -3.11 で起動すると v5 の依存が無く、daemon が即終了する
         reason = (f"Python {sys.version_info.major}.{sys.version_info.minor} で起動しています。"

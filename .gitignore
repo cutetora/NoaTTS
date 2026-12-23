@@ -11,6 +11,9 @@ env/
 # 生成音声
 output/
 
+# 台本ページの台本とテイク (利用者のデータ)
+script_data/
+
 # ランタイム生成物 (daemon が実行中に作る)
 _tts_say.txt
 _active_voice.txt
@@ -60,11 +63,13 @@ _tray_out.log
 _tray_err.log
 
 # ボイス (著作権懸念のある参照音声・容量大。各自で用意する)
-# voices/ 直下は除外するが、ノアの声(自前生成)だけは含める。
+# voices/ 直下は除外するが、同梱の声(自前生成)だけは含める。
 # 親を voices/* で除外することで、!voices/noa の否定が効くようにする。
 voices/*
 !voices/noa/
 !voices/man/
+!voices/preset_cool/
+!voices/preset_soft/
 
 # ノアの声の試作WAV (中間生成物)
 _noa_*.wav

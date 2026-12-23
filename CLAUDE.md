@@ -8,6 +8,7 @@
 - **[engine/irodori_v5_engine.py](engine/irodori_v5_engine.py)** — TTSエンジン（Irodori-TTS v5）。daemon がモデルを持ち、Voice Studio は [engine/remote_v5_engine.py](engine/remote_v5_engine.py) で daemon の `POST /synth` に生成を頼む。
 - **[voice/voice_manager.py](voice/voice_manager.py)** — ボイスカード（`voices/<名前>/config.json`）の読み書き。
 - **[app.py](app.py)** — Gradio の Voice Studio（ボイス作成・編集 UI、:7860）。
+- **[script_page/](script_page/)** — 台本ページ（:7860 の `/script/`）。Gradio を使わない画面と API で、`app.py` が同じサーバーに載せる。台本とテイクは `script_data/`。
 - **[tray.py](tray.py)** — タスクトレイ常駐ランチャー。daemon・UI をまとめて管理。
 
 ## 読み上げの3経路

@@ -99,7 +99,7 @@ flowchart LR
   D --> E["Done: a card with a fixed voice"]
 ```
 
-**How** (Voice Studio → "Voice Design" tab. The app's screen is in Japanese; the original labels are shown in parentheses)
+**How** (Voice Studio → "A. Voice Design" tab. The app's screen is in Japanese; the original labels are shown in parentheses)
 
 1. Write the voice description. Make the **test sentence 4–10 seconds long when spoken** (this audio becomes the clone's reference).
 2. Set the number of samples to **5** and press the generate button (サンプル生成). Listen to the samples (each with a different `seed=…`) and pick the one closest to what you imagined.
@@ -114,7 +114,7 @@ flowchart LR
 | The test sentence used to make it | Transcript of the reference audio |
 | The sample's seed | The card's seed |
 
-The cache used for read-aloud is also built on save, so the card is ready to use right away.
+v5 uses the reference audio as is, so the card is ready for read-aloud right after saving.
 
 **Notes**
 - Aim for a reference of **3–10 seconds**. Outside that range you get a warning (the card is still saved; changing the test sentence length and regenerating makes it steadier).
@@ -124,7 +124,7 @@ The cache used for read-aloud is also built on save, so the card is ready to use
 You can also do it by hand: download the sample, put it into "Reference audio" on the Voice Clone tab (ボイスクローン), then "Generate clone" → "Save".
 
 ### 🥺 Add emotion
-Drop emojis like **😭😠🥺** into your text, and you can **direct the emotion while the voice stays the same** ([emotion emojis](#emotion-emoji)).
+Just **press a delivery button** such as "crying", "whispering" or "quiet anger" to **change the delivery while the voice stays the same** ([delivery](#emotion-emoji)). Each button inserts a Japanese sentence describing how the voice sounds, so you can also write your own.
 Crying, anger, a stifled chuckle, whispering, fast talking, and more. Give your characters' lines real expression.
 
 ### 📄 Turn a whole script into audio (batch line generation)
@@ -142,7 +142,7 @@ Other apps and scripts can call it too (**[OpenAI TTS API compatible](#http-api)
 
 ![Read-aloud settings](assets/screenshots/tts-settings.png)
 
-> Test read-aloud, the emotion-emoji palette, and API usage are all on this screen.
+> Test read-aloud, the delivery buttons, and API usage are all on this screen.
 > ![Test read-aloud and API](assets/screenshots/tts-api.png)
 
 <a id="irodori-v5"></a>
@@ -154,7 +154,7 @@ Both read-aloud and Voice Studio generate with [Irodori-TTS](https://github.com/
 - **One shared model** — generation in Voice Studio (cloning, previews, tuning and batch script generation) is handled by the read-aloud daemon. It uses the same model, so VRAM does not grow. In exchange, **the daemon must be running when you use Voice Studio too** (launching from the tray starts both).
 - **Voice Design** — only when designing a voice from a description, the original model [Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) is loaded (the fast model cannot read voice descriptions). The first time takes about a minute (≈4.5 GB download plus loading), and it uses about 4.5 GB of extra VRAM while in use. It is unloaded automatically 3 minutes after its last use.
 - **Reading designed voices** — the fast model reads a designed voice using the card's sample audio (`sample.wav`) as the reference. Designed voices without a sample cannot be read.
-- **Emotion emojis** — v5 does not use emojis for control, so NoaTTS removes them and passes an equivalent Japanese instruction instead ([emotion emojis](#emotion-emoji)).
+- **Delivery** — a Japanese sentence describing how the voice sounds (Style caption) changes the delivery. v5 does not use emojis for control, so NoaTTS removes emotion emojis from the text and passes a similar sentence instead ([delivery](#emotion-emoji)).
 - Japanese only. v5 audio carries the upstream default watermark (SilentCipher).
 
 ---
@@ -288,10 +288,11 @@ There are four ways, depending on your goal. For everyday use, **double-clicking
 
 After it's tray-resident:
 
-- **Double-click the tray icon** → opens Voice Studio (the Web UI)
+- **Click the tray icon** → opens Voice Studio (the Web UI)
 - **Right-click the tray icon** → a menu for read-aloud settings, voice selection, model offloading, and more
+- **If read-aloud fails to start** → the tray shows a notification, and the cause is written to `logs\daemon.log` (v2.0.1+)
 
-Specify the daemon's voice with `--voice <name>` (default is `noa`). The only bundled voice is `noa`; you create other voices yourself from the Web UI.
+Specify the daemon's voice with `--voice <name>` (default is `noa`). The bundled voices are `noa`, `man`, `preset_cool` and `preset_soft`; you create other voices yourself from the Web UI.
 
 ```bash
 python noa_tts_daemon.py --voice noa
@@ -392,9 +393,16 @@ While the `tts_auto.flag` file exists, changes to the contents of `_tts_say.txt`
 
 <a id="emotion-emoji"></a>
 
-## Emotion emojis
+## Delivery
 
-Embedding emotion emojis in the read-aloud text lets you **direct the emotion while the voice (reference audio) stays the same**. Ordinary decorative emojis are stripped, but these emotion emojis are interpreted.
+You can change **only the delivery while the voice (reference audio) stays the same**. The 話し方 (delivery) buttons are in "保存済みボイス調整" (saved voice tuning) in Voice Studio and in the tray's "読み上げ設定" (read-aloud settings). Press one to insert a Japanese sentence describing the voice; press it again to remove it.
+
+- When you write your own, describe pitch, speed and breath rather than just naming an emotion. 「怒りを押し殺した低い声で、ゆっくり凄むように話している。」 works far better than 「怒って」.
+- Laughter and surprise do not come through very clearly in v5.
+
+### Emotion emojis (for the API and integrations)
+
+When text sent to `/say` and similar endpoints contains the emojis below, NoaTTS replaces them with an instruction of the same meaning. Ordinary decorative emojis are stripped.
 
 | Emoji | Effect | Emoji | Effect |
 |---|---|---|---|
@@ -403,8 +411,6 @@ Embedding emotion emojis in the read-aloud text lets you **direct the emotion wh
 | 😠 | Anger | 👂 | Whisper |
 | 😰 | Agitation | 🌬️ | Out of breath |
 | 🥺 | Trembling voice | ⏩ / 🐢 | Fast / slow |
-
-You can also insert them from the emoji palette in the Web UI.
 
 > v5 does not use emojis for control. NoaTTS removes the emojis and passes them as a Japanese instruction (Style caption) with the same meaning as the table above (repeating the same emoji counts only once). In listening comparisons, laughter and anger did not come through clearly.
 
@@ -425,13 +431,13 @@ Script columns (any order · auto-recognized by header name):
 | `ファイル名` (filename) | ○ | Output WAV name. Half-width alphanumerics and `_ - .` recommended (full-width characters and symbols are stripped) |
 | `セリフ` (line) | ○ | The body text to read aloud |
 | `セリフ仮名` (line kana) | | Override only words whose reading is uncertain, with kana (optional) |
-| `感情` (emotion) | | Joy / anger / sorrow / fun, etc. (optional) |
-| `Qwen3TTSシステムプロンプト` (Qwen3 TTS system prompt) | | Instructions for the manner of speaking and tone (optional). Not used for generation since v2.0.0 (the column name is kept for existing scripts). Specify emotion with the `感情` column (cloned voices) or [emotion emojis](#emotion-emoji) |
+| `感情` (emotion) | | Emotion (optional). A single character (喜 / 怒 / 哀 / 楽) is accepted but barely changes the voice. A sentence that also says how the voice sounds works much better, e.g. `泣きながら、声を震わせて話している` ("crying, with a trembling voice") |
+| `Qwen3TTSシステムプロンプト` (Qwen3 TTS system prompt) | | Instructions for the manner of speaking and tone (optional), e.g. `耳元で囁くように、ひそひそ声で話している` ("whispering close to the ear"). Joined with the voice card's default emotion and the `感情` column, and passed to v5 as the Style caption. Works for both cloned and designed voices (the column name is kept from v1 for existing scripts) |
 | `おすすめ` (recommended) | | Put `★` to mark it as a candidate. The count is tallied on load |
 
 ### Automatic post-generation check (bonus feature)
 
-It **matches the lines with Whisper** against the generated audio and also checks the **voice's gender (F0)**. Lines that fail are automatically **retried up to 3 times** with adjusted instructions. It also supports generating **only `★` rows**, a ⚠️ warning when a single line is too long, per-line regeneration, and an NG report (`ng_report.txt` / Excel export of the failing rows).
+It **matches the lines with Whisper** against the generated audio and also checks the **voice's gender (F0)**. Lines that fail are automatically **retried up to 3 times** with a different seed. It also supports generating **only `★` rows**, a ⚠️ warning when a single line is too long, per-line regeneration, and an NG report (`ng_report.txt` / Excel export of the failing rows).
 
 > ⚠️ **This check is not perfect.** Whisper's transcription and the F0 judgment can be wrong — it may flag correct audio as NG, or vice versa. **Use it only as a rough guide** and confirm the final selection with your ears.
 
@@ -439,16 +445,16 @@ It **matches the lines with Whisper** against the generated audio and also check
 
 ## Voice cards
 
-Place each voice's `config.json` (speaker, seed, reference audio, speech speed, etc.) and its reference audio under `voices/<name>/`. You can create and edit them from the Web UI (`run.bat`).
+Place each voice's `config.json` (type, voice description, seed, reference audio, speech speed, etc.) and its reference audio under `voices/<name>/`. You can create and edit them from the Web UI (`run.bat`).
 
-> ⚠️ **About the bundled voice**: The only voice bundled in this repository is `noa` (self-made). If you redistribute it with a voice you cloned (using a third party's recording as the reference audio), check the rights yourself.
+> ⚠️ **About the bundled voices**: The voices bundled in this repository are `noa`, `man`, `preset_cool` and `preset_soft` (all self-made). If you redistribute this app with a voice you cloned (using a third party's recording as the reference audio), check the rights yourself.
 
 ### Deleting voices and the trash 🗑
 
 Deleting a voice does **not** erase it immediately. It is moved to the `voices_trash/` folder (in the project root) and kept for **30 days**, after which it is deleted automatically. Within 30 days you can restore it.
 
 - **Where**: open "⚙️ Settings" (読み上げ設定) from the tray and expand **"Voice cleanup" (ボイスの整理)**. Delete with 🗑 in the list (with a filter box); restore with "↩ Restore" on the "Trash" tab. The "Delete this voice" button in Voice Studio uses the same trash.
-- **Voices that cannot be deleted**: the bundled voices (`noa`, `man`) and **the voice currently in use for reading aloud**. They are shown greyed out with the reason.
+- **Voices that cannot be deleted**: the bundled voices (`noa`, `man`, `preset_cool`, `preset_soft`) and **the voice currently in use for reading aloud**. They are shown greyed out with the reason.
 - **Restoring**: if a voice with the same name already exists, it is restored as "`name_復元`" (restored).
 - **When it is erased for good**: items older than 30 days are deleted automatically when the tray starts and whenever you delete a voice.
 - ⚠️ `voices_trash/` lives inside the project folder. Re-installing the folder or running `git clean` also erases the trash.
@@ -467,6 +473,7 @@ daemon/   Read-aloud daemon
 batch/    Batch line generation
 conf/     Settings & reading dictionary (settings.json※ / settings.default.json / reading_dict.json)
 tests/    Tests
+logs/     Run logs (daemon.log = output of the read-aloud daemon; not tracked by git)
 assets/ docs/ voices/ presets/   Assets & data
 ```
 
@@ -478,7 +485,7 @@ The `.py` files directly at the root are the entry points (`app.py` / `tray.py` 
 
 ## Changelog
 
-For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.0**. Recent changes are summarized in [What's new](#whats-new).
+For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.1**. Recent changes are summarized in [What's new](#whats-new).
 
 ---
 

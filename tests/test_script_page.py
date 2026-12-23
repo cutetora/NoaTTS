@@ -1,0 +1,136 @@
+"""台本ページの API を確かめる。GPU・daemon は要らない (エンジンとボイスカードを偽物に差し替える)。"""
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pandas as pd
+import soundfile as sf
+from starlette.applications import Starlette
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+import script_page  # noqa: E402
+from engine.remote_v5_engine import DaemonUnavailable  # noqa: E402
+from script_page import server, synth  # noqa: E402
+from voice import voice_trash  # noqa: E402
+from voice.voice_manager import VoiceConfig, VoiceManager  # noqa: E402
+
+res = []
+
+
+def check(name, good, info=""):
+    res.append((name, "PASS" if good else "FAIL", str(info)[-160:]))
+
+
+class FakeEngine:
+    down = False
+
+    def __init__(self):
+        self.calls = []
+
+    def generate_for_script_row(self, **kw):
+        if self.down:
+            raise DaemonUnavailable("x")
+        self.calls.append(kw)
+        return np.sin(np.arange(24000) / 20).astype(np.float32) * 0.3, 24000
+
+
+tmp = Path(tempfile.mkdtemp())
+vm = VoiceManager(str(tmp / "voices"))
+tone = np.sin(np.arange(24000) / 20).astype(np.float32)
+vm.save_voice(VoiceConfig("soft", "clone", default_caption="優しい声で。"), ref_audio_data=tone)
+vm.save_voice(VoiceConfig("made", "design", voice_description="低い声"), sample_audio=tone)
+vm.save_voice(VoiceConfig("empty", "clone"))
+shutil.copytree(vm.voices_dir / "made", vm.voices_dir / "made2")  # フォルダごとコピーしたカード (中の name は made のまま)
+eng = FakeEngine()
+for target, key, value in ((synth, "vm", vm), (synth, "TAKES", tmp / "data" / "takes"), (server, "STATE", tmp / "data" / "state.json"),
+                           (synth, "get_engine", lambda: eng), (synth, "mark_generating", mock.Mock()), (server.cfg, "output_dir", str(tmp / "out"))):
+    mock.patch.object(target, key, value).start()
+
+# Gradio と同じく /{page} を何でも受ける所に足しても、台本ページが先に当たること
+host = Starlette(routes=[Route("/{page}", lambda r: PlainTextResponse("gradio")), Route("/{page}/", lambda r: PlainTextResponse("gradio"))])
+script_page.attach(host)
+c = TestClient(host, base_url="http://127.0.0.1:7860")
+
+
+def post(path, body, **kw):
+    return c.post("/script/api/" + path, json=body, **kw)
+
+
+def parse(name, raw):
+    return c.post("/script/api/parse", content=raw, headers={"X-Name": name}).json()["rows"]
+
+
+check("画面が出る (/script からも)", "台本 — NoaTTS" in c.get("/script").text)
+check("ほかのページは Gradio のまま", c.get("/other").text == "gradio")
+check("部品とノアの絵", all(c.get("/script/" + p).status_code == 200 for p in ("app.js", "sheet.js", "samples.js", "app.css", "look.css", "assets/noa_icon.png")))
+check("フォルダの外は出さない", all(c.get("/script/" + p).status_code == 404 for p in (
+    "..%2fserver.py", "%2e%2e/server.py", "assets/..%2f..%2fconf/settings.json", "take/..%2fstate.wav")))
+check("ほかのサイトからは断る", post("state", {}, headers={"Origin": "http://evil.example"}).status_code == 403
+      and c.get("/script/api/boot", headers={"Host": "evil.example:7860"}).status_code == 403)
+
+boot = c.get("/script/api/boot").json()
+check("声の一覧", [(v["name"], v["usable"]) for v in boot["voices"]] == [("empty", False), ("made", True), ("made2", True), ("soft", True)] and boot["state"] is None, boot["voices"])
+
+line = {"voice": "soft", "text": "こんにちは。", "style": "囁く声で。"}
+r = post("synth", line).json()
+k = eng.calls[-1]
+check("カードの既定 → 行の指示", k["clone_caption"] == "優しい声で。囁く声で" and k["ref_audio"].endswith("ref_audio.wav") and k["seed"] == 42, k)
+check("テイクが聞ける", c.get(f"/script/take/{r['id']}.wav").content[:4] == b"RIFF" and not r["cached"])
+check("同じ条件は作り直さない", post("synth", line).json()["cached"] and len(eng.calls) == 1)
+os.utime(vm.voices_dir / "soft" / "ref_audio.wav", (1, 1))
+check("声を録り直したら作り直す", not post("synth", line).json()["cached"])
+post("synth", {"voice": "made", "text": "やあ。"})
+check("デザイン声は sample.wav を参照", eng.calls[-1].get("sample_audio", "").endswith("sample.wav") and "ref_audio" not in eng.calls[-1])
+n = len(eng.calls)
+r2 = post("synth", {"voice": "made", "parts": [{"text": "しーっ。", "style": "囁く"}, {"text": "うるさい！", "style": "怒鳴る"}]}).json()
+check("途中で変わる行は分けて作ってつなぐ", [x["clone_caption"] for x in eng.calls[n:]] == ["囁く", "怒鳴る"] and r2["sec"] > 2.3, r2["sec"])
+bad = [post("synth", o).status_code for o in ({"voice": "empty", "text": "あ"}, {"voice": "../soft", "text": "あ"}, {"voice": "soft", "text": "（笑）"})]
+check("使えない頼みは断る", bad == [400] * 3, bad)
+before = (vm.voices_dir / "made" / "config.json").read_text(encoding="utf-8")
+post("synth", {"voice": "made2", "text": "やあ。"})
+check("コピーしたカードも選べて、元のカードを書き換えない", "made2" in eng.calls[-1]["sample_audio"]
+      and (vm.voices_dir / "made" / "config.json").read_text(encoding="utf-8") == before)
+eng.down = True
+r3 = post("synth", {"voice": "soft", "text": "別の文。"})
+eng.down = False
+check("daemon が無い時の知らせ (画面は「繋がりません」で見分ける)", r3.status_code == 400 and "繋がりません" in r3.json()["error"], r3.text)
+check("トレイの印は必ず戻る", synth.mark_generating.call_args.args == (False,) and synth._running == 0)
+
+check("保存", post("state", {"title": "あ", "rev": 0}).json() == {"rev": 1} and post("state", {"title": "い", "rev": 1}).json() == {"rev": 2})
+old = post("state", {"title": "古い窓", "rev": 1})
+check("古い窓からの上書きは断る", old.status_code == 409 and c.get("/script/api/boot").json()["state"]["title"] == "い")
+
+table = "ID,キャラ(性格),ファイル名,セリフ,セリフ仮名,感情,Qwen3TTSシステムプロンプト,おすすめ\r\n■ 一章,,,,,,,\r\n1,リコ,001,やあ,,喜,小声で,★\r\n2,,002,007,,,,\r\n"
+rows = [parse("a.csv", table.encode(e)) for e in ("utf-8-sig", "cp932")]
+check("CSV (UTF-8 / Shift_JIS)", rows[0] == rows[1] and [(x["char"], x["text"], x["star"]) for x in rows[0]] == [("リコ", "やあ", "★"), ("リコ", "007", "")], rows[0])
+book = io.BytesIO()
+pd.DataFrame([{"役": "リコ", "セリフ": "やあ"}]).to_excel(book, index=False)
+check("Excel", parse("a.xlsx", book.getvalue())[0]["text"] == "やあ")
+sample = Path(__file__).resolve().parents[1] / "sample_script.csv"
+check("同梱の見本", len(parse("s.csv", sample.read_bytes())) > 0)
+
+src = (script_page.server.WEB / "samples.js").read_text(encoding="utf-8")
+labels = {t["label"] for g in json.loads((script_page.server.WEB / "palette.json").read_text(encoding="utf-8")) for t in g["chips"]}
+unknown = {w for body in re.findall(r"src: `(.*?)`", src, re.S) for w in re.findall(r"（(.*?)）", body)} - labels
+root = script_page.server.WEB.parents[1]
+bundled = set(re.findall(r"= \['(\w+)', /", src))
+check("見本の声は全部同梱で、消せない", bundled == voice_trash.BUNDLED_VOICES and all((root / "voices" / v / "config.default.json").is_file() and (root / "voices" / v / "sample.wav").is_file() for v in bundled), bundled)
+check("人数ごとの見本は 1〜4 人で、話し方は全部ボタンにある", re.findall(r"n: (\d)", src) == list("1234") and not unknown, unknown)
+
+e = post("export", {"title": "../灯台:夜", "files": [{"file": "a/b", "take": r["id"]}], "table": [["ID"], [1]]}).json()
+check("書き出し先は output の中", Path(e["dir"]).parent == tmp / "out" and sf.info(str(Path(e["dir"]) / "ab.wav")).frames > 0 and (Path(e["dir"]) / "台本.csv").is_file(), e)
+
+for row in res:
+    print(*row, sep=" | ")
+print("ALL PASS" if all(row[1] == "PASS" for row in res) else "SOME FAIL")
+sys.exit(0 if all(row[1] == "PASS" for row in res) else 1)

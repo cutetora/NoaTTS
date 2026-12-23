@@ -1,0 +1,113 @@
+"""ノアの案内と Q&A が、いまの画面と合っているかのテスト。
+
+画面の名前やボタンを変えて案内が古くなると、ここで落ちる。GPU もブラウザも使わない。
+検索と「話し方」のボタンの JS は node で動かす (node が無い環境ではその部分だけスキップ)。
+実行: python tests/test_noa_guide.py
+"""
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_ROOT))
+
+from engine import style_palette
+from ui import mascot
+from ui.noa_lines import FAQ, SCRIPT_PAGE, SCRIPTS
+
+ng = 0
+
+
+def ok(name, cond, info=""):
+    global ng
+    ng += not cond
+    print("PASS" if cond else "FAIL", name, "" if cond else info)
+
+
+UI = [_ROOT / "app.py", _ROOT / "tray.py", _ROOT / "tts_api_window.py", _ROOT / "engine/models_catalog.py", _ROOT / "engine/v5_setup.py",
+      *(p for p in (_ROOT / "ui").rglob("*.py") if p.name != "noa_lines.py"),
+      *(p for p in (_ROOT / "script_page/web").iterdir() if p.suffix in (".html", ".js"))]
+src = "\n".join(p.read_text(encoding="utf-8") for p in UI if p.exists())
+FOLDERS = {"voices", "output", "logs", "conf"}   # 画面ではなくフォルダの名前
+
+steps = [(f"{k}[{i}]", s) for k, v in {**SCRIPTS, "台本ページ": SCRIPT_PAGE}.items() for i, s in enumerate(v)]
+texts = [(n, s["t"]) for n, s in steps] + [(f"FAQ「{x['q']}」", x["q"] + x["a"]) for x in FAQ]
+
+# ── 1. 書いてあるものが実在するか ──
+gone = [(n, w) for n, t in texts for w in re.findall(r"「([^」]+)」", re.sub(r"『[^』]*』", "", t)) if w not in src and w not in FOLDERS]
+ok("「」の名前は全部、画面にある", not gone, gone)
+ids = set(re.findall(r'elem_id="([^"]+)"', src))
+ok("光らせる場所が全部ある", not (d := [(n, s["target"]) for n, s in steps if s.get("target") and s["target"] not in ids]), d)
+tabs = set(re.findall(r'gr\.Tab(?:Item)?\(\s*"([^"]+)"', src))
+want = {(n, t) for n, s in steps for k in ("click", "point") if s.get(k) for t in ([s[k]] if isinstance(s[k], str) else s[k])}
+ok("開くタブが全部ある", not (d := [x for x in want if x[1] not in tabs]), (d, tabs))
+faces = {p.stem[5:] for p in (_ROOT / "assets/noa").glob("face_*.png")}
+ok("表情が全部ある", not (d := [n for n, s in steps + [(x["q"], x) for x in FAQ] if s.get("f", "normal") not in faces]), d)
+js = mascot._mascot_js()
+imgs = json.loads(re.search(r"const BUBBLE_IMGS = (\{.*?\});", js, re.S).group(1))
+ok("説明の画像が全部入っている", not (d := [(n, s["img"]) for n, s in steps if s.get("img") and not imgs.get(s["img"])]), d)
+modes = set(re.findall(r'data-mode="(\w+)"', js))
+ok("案内のボタンと台本がそろっている", set(SCRIPTS) <= modes and modes <= set(SCRIPTS) | {"help"}, modes ^ set(SCRIPTS))
+ok("Q&A から始める案内が全部ある", not (d := [x["q"] for x in FAQ if x.get("g") and x["g"] not in SCRIPTS]), d)
+ok("Q&A の質問が重なっていない", len({x["q"] for x in FAQ}) == len(FAQ))
+ok("いつでも出せる応援が 15 本以上ある", sum(not s.get("h") for s in SCRIPTS["cheer"]) >= 15)
+web = "\n".join((_ROOT / "script_page/web" / f).read_text(encoding="utf-8") for f in ("index.html", "app.js", "sheet.js"))
+has = lambda q: all(re.search(rf'id="{x[1:]}"' if x[0] == "#" else rf'class="[^"]*\b{x[1:]}\b', web) for x in re.findall(r"[#.][\w-]+", q))
+ok("台本ページで光らせる場所が全部ある", not (d := [(n, q) for n, s in steps for q in s.get("sel", []) if not has(q)]), d)
+page_js = mascot._mascot_js("script")
+page_modes = set(re.findall(r'data-mode="(\w+)"', page_js))
+ok("台本ページの案内のボタンと台本がそろっている", page_modes - {"help"} == set(json.loads(re.search(r"const SCRIPTS = (\{.*?\});\n", page_js).group(1))) - {"help"}, page_modes)
+ok("台本ページには画像を埋め込まない", "base64" not in page_js and len(page_js) < 200_000, len(page_js))
+ok("使えない話を案内しない", not (d := [n for n, t in texts if re.search(r"トレイアイコン設定|絵文字ボタン|v3で", t)]), d)
+
+# ── 2. 検索・読み上げ・話し方のボタン (node) ──
+if not shutil.which("node"):
+    print("SKIP: node が無いので、検索と話し方のボタンは確かめていません")
+else:
+    ASK = {  # 入れる言葉 → 1 番目に出てほしい質問の一部
+        "声が出ない": "声が出ない", "音が鳴らない": "声が出ない", "速さを変えたい": "話す速さ", "読み間違い": "読みを間違える",
+        "漢字を間違える": "読みを間違える", "どこに保存": "どこに保存", "保存先": "どこに保存", "感情をつけたい": "感情を込める",
+        "絵文字": "絵文字で感情", "声を消したい": "いらない声", "ボイスを削除": "いらない声", "間違えて消した": "元に戻したい",
+        "アンインストール": "アンインストール", "アプリを削除": "アンインストール", "vram": "VRAMが足りない", "ＶＲＡＭ不足": "VRAMが足りない",
+        "重い": "VRAMが足りない", "遅い": "生成が遅い", "mp3": "mp3で保存", "エクセル": "エクセルやCSV", "英語": "英語や中国語",
+        "歌って": "歌わせる", "商用利用": "商用利用", "ささやき": "ささやき", "途中で話し方を変える": "途中で話し方",
+        "似てない": "似ない", "シード": "シードって何", "声が毎回変わる": "声が変わる", "api": "ほかのアプリから", "起動しない": "起動しない",
+        "更新したい": "新しいバージョン", "辞書": "読み辞書", "トレイがない": "トレイのアイコンが見つからない", "オフライン": "ネットがなくても",
+        "ノアの声を変える": "ノアの声", "ノアを小さく": "ノアを小さく", "ゲームしながら": "ゲームや画像生成", "イントネーション": "イントネーション",
+        "台本を貼り付け": "台本", "キャラごとに声": "台本", "ボイスデザイン": "お手本の音声がない", "笑い声": "笑い声",
+        "サンプル台本": "見本の台本", "台本をクリア": "台本を全部消したい", "操作の取り消し": "まちがえた操作", "やり直したい": "まちがえた操作"}
+    BYE = {"ノアを消す": 1, "お前を消す方法": 1, "ノア 削除": 1, "声を消したい": 0, "アプリを削除": 0, "NoaTTSを削除": 0, "noaの声を消したい": 0, "消す": 0}
+    ask_js = (_ROOT / "ui/noa_search.js").read_text(encoding="utf-8") + "\nconst window = globalThis, document = {getElementById: () => null};\n" \
+        + style_palette.js() + "\n" + re.search(r"const YOMI = .*?const spoken = .*?;\n", js, re.S).group(0) + f"""
+const FAQ = {json.dumps(FAQ, ensure_ascii=False)};
+const T = noaStyle.toggle, W = {json.dumps(style_palette.say("whisper"), ensure_ascii=False)};
+console.log(JSON.stringify({{
+  ask: {json.dumps(list(ASK), ensure_ascii=False)}.map(q => noaSearch(FAQ, q).map(x => x.q)),
+  self: FAQ.map(x => [x.q, noaSearch(FAQ, x.q).map(h => h.q)]),
+  none: noaSearch(FAQ, "あいうえお").length + noaSearch(FAQ, "zzz").length,
+  bye: {json.dumps(list(BYE), ensure_ascii=False)}.map(noaGoodbye),
+  spoken: [spoken("Q.声が出ない\\nA.まず見てください。\\nつぎ"), spoken("Q.速さは？\\nA.「使い方 ▾」です"), spoken("AとQの話\\nQ&A"), spoken("wavをnoaで。NoaTTS")],
+  style: {{ add: T("", "whisper"), off: T(T("", "whisper"), "whisper"), own: T(T("自分で書いた文。", "whisper"), "whisper"),
+    two: [...noaStyle.active(T(T("", "cry"), "slow"))], mix: T(T("", "whisper"), "cry"), mixOff: T(T(T("", "whisper"), "cry"), "cry") }}
+}}));"""
+    r = subprocess.run(["node", "-"], input=ask_js.encode("utf-8"), capture_output=True, timeout=60)
+    if r.returncode:
+        ok("JS が動く", False, r.stderr.decode("utf-8", "replace")[-800:])
+    else:
+        o = json.loads(r.stdout.decode("utf-8"))
+        bad = [(q, h) for (q, w), h in zip(ASK.items(), o["ask"]) if not h or w not in h[0]]
+        ok(f"{len(ASK)} 通りの聞き方で、1 番目に合った答えが出る", not bad, "\n  " + "\n  ".join(map(str, bad)))
+        ok("質問文をそのまま入れると、その答えが 1 番目に出る", not (d := [(q, h) for q, h in o["self"] if not h or h[0] != q]), d)
+        ok("関係のない言葉では出さない", o["none"] == 0, o["none"])
+        ok("「ノアを消す」だけが隠しワード", [bool(x) for x in o["bye"]] == [bool(x) for x in BYE.values()], dict(zip(BYE, o["bye"])))
+        ok("Q と A を読まない", o["spoken"][0] == "声が出ない。まず見てください。つぎ" and o["spoken"][1] == "速さは？「使い方 」です"
+           and o["spoken"][2:] == ["AとQの話、Q&A", "ウェーブをノアで。NoaTTS"], o["spoken"])
+        s = o["style"]
+        ok("話し方のボタンは付け外しできる", s["add"] and s["off"] == "" and s["own"] == "自分で書いた文。" and sorted(s["two"]) == ["cry", "slow"], s)
+        ok("囁くと気持ちは 1 文に混ざる", s["mix"].count("。") == 1 and "囁く" in s["mix"] and s["mixOff"] == s["add"], s)
+
+print("ALL PASS" if not ng else f"{ng} 件 FAIL")
+sys.exit(bool(ng))

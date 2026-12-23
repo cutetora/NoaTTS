@@ -8,6 +8,7 @@ import io
 import json
 import os
 import random
+import re
 import urllib.error
 import urllib.request
 
@@ -72,6 +73,9 @@ class RemoteV5Engine:
                 msg = json.loads(e.read().decode("utf-8")).get("error", "")
             except Exception:
                 msg = ""
+            m = re.search(r"style row \d+: (\d+) tokens outside \[1,(\d+)\]", msg)
+            if m:
+                raise RuntimeError(f"話し方の指示が長すぎます ({m[1]} トークン。上限は {m[2]} で、日本語だと 400 字くらいです)。短くしてください") from None
             raise RuntimeError(f"v5 の生成に失敗しました ({e.code}): {msg}") from None
         except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
             raise DaemonUnavailable(f"読み上げ daemon に繋がりません: {e}") from None
@@ -123,7 +127,7 @@ class RemoteV5Engine:
 
     @staticmethod
     def build_instruct(attribute: str, emotion: str, instruction: str, template: str) -> str:
-        """属性・感情・指示を「、」でつないだ文を返す (一括生成の NG レポート用。v5 の生成には使わない)。"""
+        """属性・感情・指示を「、」でつないだ文を返す (v5 の生成には使わない)。"""
         return "、".join(p.strip() for p in (attribute, emotion, instruction) if p and p.strip())
 
     def extract_clone_prompt(self, ref_audio: str, ref_text: str):
