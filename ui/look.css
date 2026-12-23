@@ -1,0 +1,108 @@
+
+/* 色は script_page/web/look.css から入る。ここは、その色を Gradio の部品に割り当てる */
+[data-look=a]{--r:2px;--go:var(--rose);--gof:#fff;--goh:var(--roseh)}
+[data-look=c]{--r:5px;--go:#5fd3ee;--gof:#10222a;--goh:#86e0f5}
+html[data-look],html[data-look] body,html[data-look] .gradio-container{
+  --body-background-fill:var(--bg);--background-fill-primary:var(--bg);--background-fill-secondary:var(--panel);
+  --body-text-color:var(--ink);--body-text-color-subdued:var(--muted);--border-color-primary:var(--line);--border-color-accent:var(--edge);
+  --color-accent:var(--pick);--color-accent-soft:var(--raise);--link-text-color:var(--rose2);--link-text-color-hover:var(--ink);--link-text-color-visited:var(--rose2);--link-text-color-active:var(--ink);
+  --block-background-fill:transparent;--block-border-color:var(--line);--block-shadow:none;--block-radius:var(--r);
+  --block-label-background-fill:transparent;--block-label-text-color:var(--muted);--block-label-border-color:transparent;--block-label-shadow:none;
+  --block-title-text-color:var(--mid);--block-title-text-weight:400;--block-info-text-color:var(--muted);
+  --panel-background-fill:transparent;--panel-border-color:var(--line);--container-radius:var(--r);--accordion-text-color:var(--ink);
+  --input-background-fill:var(--sink);--input-background-fill-focus:var(--sink);--input-background-fill-hover:var(--sink);
+  --input-border-color:var(--line);--input-border-color-hover:var(--edge);--input-border-color-focus:var(--edge2);--input-border-width:1px;
+  --input-placeholder-color:var(--faint);--input-radius:var(--r);--input-shadow:none;--input-shadow-focus:none;
+  --button-large-radius:var(--r);--button-medium-radius:var(--r);--button-small-radius:var(--r);
+  --button-large-text-weight:600;--button-medium-text-weight:500;--button-small-text-weight:400;
+  --button-primary-background-fill:var(--pick);--button-primary-background-fill-hover:var(--pickh);--button-primary-text-color:var(--onpick);--button-primary-text-color-hover:var(--onpick);
+  --button-primary-border-color:transparent;--button-primary-border-color-hover:transparent;--button-primary-shadow:none;--button-primary-shadow-hover:none;--button-primary-shadow-active:none;
+  --button-secondary-background-fill:transparent;--button-secondary-background-fill-hover:var(--hover);--button-secondary-text-color:var(--ink);--button-secondary-text-color-hover:var(--ink);
+  --button-secondary-border-color:var(--line);--button-secondary-border-color-hover:var(--edge);--button-secondary-shadow:none;--button-secondary-shadow-hover:none;--button-secondary-shadow-active:none;
+  --button-border-width:1px;
+  --button-cancel-background-fill:transparent;--button-cancel-background-fill-hover:var(--hover);--button-cancel-text-color:var(--warn);--button-cancel-text-color-hover:var(--warn);--button-cancel-border-color:var(--warn);--button-cancel-border-color-hover:var(--warn);
+  --checkbox-background-color:var(--sink);--checkbox-background-color-hover:var(--sink);--checkbox-background-color-focus:var(--sink);--checkbox-background-color-selected:var(--pick);
+  --checkbox-border-color:var(--edge2);--checkbox-border-color-hover:var(--edge2);--checkbox-border-color-focus:var(--edge2);--checkbox-border-color-selected:var(--pick);
+  --checkbox-label-background-fill:transparent;--checkbox-label-background-fill-hover:var(--hover);--checkbox-label-background-fill-selected:var(--raise);--checkbox-label-border-color:var(--line);--checkbox-label-text-color:var(--ink);--checkbox-label-text-color-selected:var(--ink);--checkbox-label-shadow:none;
+  --slider-color:var(--pick);--loader-color:var(--go);--stat-background-fill:var(--pick);
+  --table-border-color:var(--cellline);--table-even-background-fill:var(--bg);--table-odd-background-fill:var(--cellh);--table-row-focus:var(--raise);--table-text-color:var(--ink);--table-radius:var(--r);
+  --code-background-fill:var(--raise);--error-background-fill:var(--panel);--error-border-color:var(--warn);--error-text-color:var(--warn);--error-icon-color:var(--warn);
+  --shadow-drop:none;--shadow-drop-lg:none;--shadow-inset:none;--font:"Yu Gothic UI","Meiryo UI",system-ui,sans-serif;
+  background:var(--bg);color:var(--ink)}
+[data-look=a] .gradio-container input[type=checkbox]:checked{background-image:url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='%231b1b1b' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e")!important}
+[data-look] body{font-family:var(--font);overflow-x:clip}
+[data-look] gradio-app{background:none!important}[data-look] .gradio-container{overflow:visible!important}
+[data-look] :is(textarea,input[type=text],input[type=number]){font-family:var(--say)}
+[data-look] .gradio-container ::selection{background:var(--sel);color:#fff}[data-look=c] .gradio-container ::selection{color:#24212f}
+[data-look] .gradio-container :focus-visible{outline:2px solid var(--sky);outline-offset:1px}
+
+/* 上の帯: 名前・いまの状態・見た目の切り替え。画面の幅いっぱいで、上に残る */
+[data-look] #topbar{position:sticky;top:0;z-index:900;flex-wrap:nowrap;align-items:center;gap:20px;min-height:52px;margin:0 calc(50% - 50vw) 4px;padding:0 20px;width:100vw;max-width:none;background:var(--panel);border-bottom:1px solid var(--line)}
+[data-look] #topbar>*{flex:0 0 auto!important;width:auto!important;min-width:0!important;border:0;background:none;overflow:visible}
+[data-look] #topbar>#top-state{flex:1 1 0!important}
+[data-look] #topbar *{margin:0}
+#top-brand :is(b,span){white-space:nowrap}#top-brand b{font-size:1.2em;font-weight:600;color:var(--ink)}#top-brand span{margin-left:9px!important;color:var(--muted)}
+#top-state .prose,#top-state .html-container>*{max-width:none}
+#top-state .st-model::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#5fb87f;vertical-align:1px}#top-state .st-model.wait::before{background:var(--gold)}#top-state .st-model.ng::before{background:var(--warn)}
+#top-state :is(.st-model,.st-now){display:inline-block;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--muted)}
+#top-state .st-now{margin-left:18px!important}#top-state .st-now.on{color:var(--ink)}
+[data-look] #top-state,[data-look] #top-state *{position:static!important}
+[data-look] #topbar #top-state i{position:absolute!important;position:absolute;left:0;bottom:-1px;height:3px;background:var(--go);transition:width .4s}
+#look{display:flex;padding:2px;border-radius:var(--r);background:var(--sink);border:1px solid var(--line)}
+[data-look=c] #look{background:#efebf8;border-color:transparent}
+#look button{height:28px;padding:0 12px;border:0;border-radius:var(--r);background:none;color:var(--muted);font:inherit;cursor:pointer;white-space:nowrap}
+#look button:hover{color:var(--ink)}#look button[aria-checked=true]{background:var(--pick);color:var(--onpick)}
+[data-look] .gradio-container .main{padding-top:0}
+[data-look] #noa-css{display:none!important}
+
+/* 進捗の記録 */
+[data-look] #top-log{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0}
+[data-look] #top-log .label-wrap{font-size:var(--text-sm);color:var(--muted)}
+
+/* タブは文字と下線だけ */
+[data-look] button[role=tab]{border:0;border-radius:0;background:none;color:var(--muted);font-weight:500}
+[data-look] button[role=tab]:hover{background:var(--hover2);color:var(--ink)}
+[data-look] button[role=tab][aria-selected=true]{color:var(--ink);font-weight:600}
+[data-look] button[role=tab][aria-selected=true]::after{background:var(--pick)}
+
+/* 箱をやめて、欄だけを見せる */
+[data-look] .form{border:0;background:none;box-shadow:none;gap:0 16px;overflow:visible}
+[data-look] .gradio-container .block:not(.accordion,#topbar *,.hide-container){border-width:0;overflow:visible}
+/* 音声とファイルの置き場所だけは枠を残す */
+[data-look] .gradio-container .block:is(:has(>.empty),:has(audio),:has(.component-wrapper),:has(input[type=file]),:has(.file-preview)):not(:has(.block),:has(table)){border:1px solid var(--line)!important;background:var(--panel)}
+/* 欄の横のボタンは、欄の下の端にそろえる */
+[data-look] .row:has(>button):has(>:is(.form,.block)):not(:has(input[type=file])){align-items:flex-end}
+[data-look] .row:has(>button):has(>.form)>button{margin-bottom:var(--block-padding-y,10px)}
+/* ひとつだけ置いたボタンは、横いっぱいに伸ばさない */
+[data-look] :is(.column,.tabitem)>button.lg:not(.go),[data-look] .row>button.lg:only-child:not(.go){flex:0 0 auto;width:fit-content!important;min-width:min(260px,100%)!important;align-self:flex-start}
+/* 結果の欄は、中身が出るまで 1 行ぶんの高さ */
+[data-look] .gradio-container textarea[disabled]{field-sizing:content;height:auto!important;max-height:24em;overflow:auto!important;background:var(--panel);border-color:transparent;-webkit-text-fill-color:var(--ink);opacity:1}
+[data-look] .block input[type=range]{--neutral-200:var(--line)}
+[data-look] .block input[type=range]::-webkit-slider-runnable-track{height:4px}
+[data-look] .block input[type=range]::-webkit-slider-thumb{width:14px;height:14px;background-color:var(--pick)!important;box-shadow:0 0 0 2px var(--bg)!important}
+[data-look] .form>.block{padding-inline:0}
+[data-look] :is(h1,h2,h3,h4){color:var(--ink);font-weight:600}
+[data-look] .prose :is(p,li,em,strong){color:inherit}[data-look] .prose em{color:var(--muted);font-style:normal}
+[data-look] .prose hr{display:none}
+[data-look] .prose>:is(h3,h4),[data-look] .prose>*>:is(h3,h4){border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+[data-look] .prose code{background:var(--raise);color:var(--ink);border:0;border-radius:var(--r)}
+
+/* 作っている間の表示。文の欄に重ねると読めないので、音声の枠だけに出す (進み具合は上の帯にも出る) */
+[data-look] .gradio-container [data-testid=status-tracker]:not(.hide){background:var(--panel)}
+[data-look] .gradio-container .block:has(textarea)>[data-testid=status-tracker]{display:none!important}
+[data-look] .component-wrapper{--neutral-400:var(--muted)}
+/* 開いた選択肢 */
+[data-look] body ul[role=listbox]{background:var(--panel);border:1px solid var(--edge);border-radius:var(--r);box-shadow:0 6px 18px #0005!important}
+[data-look] body ul[role=listbox] li:is(:hover,.active){background:var(--hover)}
+[data-look] .gradio-container :is(input:not([type=range],[type=checkbox]),textarea):focus-visible{outline:none}
+
+/* 作るボタンの赤い丸 (録音の印) */
+[data-look] .gradio-container button.go{background:var(--go);color:var(--gof);border-color:transparent}[data-look] .gradio-container button.go:hover{background:var(--goh)}
+[data-look=a] .gradio-container button.go::before{content:"";width:10px;height:10px;margin-right:9px;border-radius:50%;background:#fff;flex:none}
+[data-look] .gradio-container button:is(.primary,.secondary){box-shadow:none}
+
+/* 話し方のボタン: 塗らずに文字だけ。押した時だけ塗る */
+[data-look] .gradio-container .sty-chip{border-color:transparent}
+[data-look] .gradio-container .sty-chip:hover{background:var(--veil,#ffffff14)}
+[data-look] .gradio-container .sty-chip.sty-on{background:var(--pick)!important;color:var(--onpick)!important}
+[data-look] .sty-name b{font-weight:400;color:var(--muted)}
