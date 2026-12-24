@@ -19,6 +19,9 @@ def head() -> str:
 
 
 BRAND = '<b>NoaTTS</b><span>Voice Studio</span>'
+# 「閉じる」でノアが引っこむ顔。台本ページの上の帯 (script_page/web/index.html) と同じ絵・同じ id。動かすのは ui/mascot.py
+NOA_HOME = ('<button id="noa-home" type="button" title="ノアを呼ぶ" aria-label="ノアを呼ぶ">'
+            '<img src="/script/assets/noa_icon.png" alt="" width="34" height="34"></button>')
 SWITCH = ('<div id="look" role="radiogroup" aria-label="見た目"><button type="button" role="radio" data-l="a" title="録音ソフト風">暗い</button>'
           '<button type="button" role="radio" data-l="c" title="ノアの色">明るい</button></div>')
 

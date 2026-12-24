@@ -1,4 +1,4 @@
-"""保存済みボイス調整パネルの UI 部品と配線。
+"""「保存した声を調整」タブの UI 部品と配線。
 
 ロジックは tuning_logic.py (UI非依存)。"""
 import gradio as gr
@@ -11,6 +11,7 @@ from voice import voice_trash
 from voice.voice_creation import (
     TEST_TEXT, preview_voice,
 )
+from .parts import note
 from .tuning_logic import (
     _tune_refresh, _tune_load, _tune_extract_prompt, _tune_test,
     _tune_random_test, _tune_random5_seeds, _tune_seed_random3,
@@ -39,36 +40,32 @@ def _delete_to_trash(name, allow):
 
 
 def build_tuning_panel():
-    # ── Saved Voice Tuning (旧「保存済みボイス一覧」を統合) ──
-    gr.Markdown("---\n#### 保存済みボイス調整", elem_id="tut-tune-head")
-    gr.Markdown("*保存済みのボイスを選んで、seed・話速・ポーズ・話し方を調整して試聴します*")
+    """返り値: 「調整するボイス」の欄 (ほかのタブで保存した声を、ここで選んだ状態にするため)"""
+    with gr.Tab("保存した声を調整", id="tune") as tab:
+        tune_voice_dd = _build(tab)
+    return tune_voice_dd
+
+
+def _build(tab):
     tune_seed_states = [gr.State(-1) for _ in range(5)]
     tune_audio_components = []
     tune_adopt_btns = []
     with gr.Row():
-        # 左カラム: 調整操作・試聴ボタン・保存
+        # 左カラム: 声を選ぶ → 変える → 試聴 → 保存
         with gr.Column(scale=1):
-            with gr.Row():
-                tune_voice_dd = gr.Dropdown(
-                    choices=vm.get_voice_choices(),
-                    label="調整するボイス", interactive=True, elem_id="tut-tune-voice",
-                )
-                tune_refresh_btn = gr.Button("更新")
+            # 最初は選ばない。選んだ時にカードの設定を読むので、勝手に選ばれていると、読む前の値で上書き保存してしまう
+            tune_voice_dd = gr.Dropdown(
+                choices=vm.get_voice_choices(), value=None,
+                label="調整するボイス", interactive=True, elem_id="tut-tune-voice",
+            )
             # Temperature と prompt キャッシュは v1 (Qwen3 / Irodori v3) のカードの項目。v5 は使わないので隠し、
             # カードの値を読み書きする配線だけ残している
-            with gr.Row():
-                tune_temp = gr.Slider(
-                    0.1, 1.0, value=0.3, step=0.05, label="Temperature", visible=False,
-                )
-                tune_seed = gr.Number(label="Seed", info="-1=ランダム/固定値推奨", value=42, precision=0, elem_id="tut-tune-seed")
+            tune_temp = gr.Slider(0.1, 1.0, value=0.3, step=0.05, label="Temperature", visible=False)
+            tune_prompt_status = gr.Textbox(label="Promptキャッシュ状態", interactive=False, visible=False)
+            tune_extract_btn = gr.Button("Promptを抽出してキャッシュ", variant="secondary", visible=False)
             with gr.Row():
                 tune_speed = gr.Slider(0.7, 1.5, value=1.0, step=0.05, label="話速", info="1.0=等倍。上げると速い", elem_id="tut-tune-speed")
                 tune_max_pause = gr.Slider(0.0, 1.0, value=0.0, step=0.05, label="ポーズ上限秒", info="0=無効。間を短縮")
-            tune_prompt_status = gr.Textbox(label="Promptキャッシュ状態", interactive=False, visible=False)
-            tune_extract_btn = gr.Button(
-                "Promptを抽出してキャッシュ", variant="secondary", visible=False,
-            )
-            tune_test_text = gr.Textbox(label="テスト文", value=TEST_TEXT)
             # 既定感情 (Style caption): 試聴に使うと同時に「設定をカードに保存」で default_caption として保存され、
             # daemon の読み上げ・台本に反映される。声は参照音声のまま、話し方だけを変える欄。
             tune_emotion = gr.Textbox(
@@ -84,17 +81,27 @@ def build_tuning_panel():
                         for _c in _g["chips"]:
                             _style_btns.append((_c["id"], gr.Button(
                                 _c["label"], variant="secondary", size="sm", elem_id=f"sty-{_c['id']}", elem_classes="sty-chip")))
+            tune_test_text = gr.Textbox(label="テスト文", value=TEST_TEXT)
             with gr.Row():
                 tune_test_btn = gr.Button("試聴", variant="primary", elem_id="tut-tune-test", elem_classes="go")
-                tune_random_btn = gr.Button("ランダム3文で試聴", variant="secondary")
-            with gr.Row():
-                tune_random5_btn = gr.Button("5シード探索", variant="secondary", elem_id="tut-tune-seed5")
-                tune_seed_random3_btn = gr.Button("シード固定で3文", variant="secondary")
-            with gr.Row():
-                tune_emotion4_btn = gr.Button("喜怒哀楽4種で試聴", variant="secondary")
-                tune_emotion4b_btn = gr.Button("照れ驚き眠気クール4種で試聴", variant="secondary")
-            tune_save_btn = gr.Button("設定をカードに保存", variant="primary", elem_id="tut-tune-save")
-            tune_status = gr.Textbox(label="調整結果", interactive=False, lines=8)
+                tune_save_btn = gr.Button("設定をカードに保存", variant="primary", elem_id="tut-tune-save")
+            tune_status = note()
+            with gr.Accordion("ほかの聞き方（いろいろな文・気持ちで試す）", open=False):
+                with gr.Row():
+                    tune_random_btn = gr.Button("ランダム3文で試聴", variant="secondary")
+                    tune_emotion4_btn = gr.Button("喜怒哀楽4種で試聴", variant="secondary")
+                    tune_emotion4b_btn = gr.Button("照れ驚き眠気クール4種で試聴", variant="secondary")
+            with gr.Accordion("言い方の揺れを選ぶ（シード）", open=False, elem_id="tut-tune-seed5"):
+                gr.Markdown("同じ声でも、シード（数字）が変わると言い方が少し変わります。好きな言い方を探して、カードに固定できます。")
+                tune_seed = gr.Number(label="Seed", info="-1=ランダム/固定値推奨", value=42, precision=0, elem_id="tut-tune-seed")
+                with gr.Row():
+                    tune_random5_btn = gr.Button("5シード探索", variant="secondary")
+                    tune_seed_random3_btn = gr.Button("シード固定で3文", variant="secondary")
+            with gr.Accordion("このボイスを削除", open=False):
+                tune_del_ok = gr.Checkbox(
+                    label="削除を許可（ゴミ箱へ移動。30日間は元に戻せて、その後は自動で完全削除）", value=False)
+                tune_del_btn = gr.Button("このボイスを削除", variant="stop")
+                tune_del_status = note()
 
         # 右カラム: 保存時サンプル + 試聴結果5個（各々に「このシードを採用」ボタン付き）
         with gr.Column(scale=1):
@@ -118,7 +125,9 @@ def build_tuning_panel():
         _btn.click(None, inputs=[tune_emotion], outputs=[tune_emotion], js=f"(t) => noaStyle.toggle(t, '{_id}')")
     tune_emotion.change(None, inputs=[tune_emotion], js="(t) => { noaStyle.mark(t); }")
 
-    tune_refresh_btn.click(_tune_refresh, outputs=[tune_voice_dd])
+    # ほかのタブで保存した声・フォルダに足した声を、開いた時に一覧へ入れる。隠れている間に選ばれた声の、話し方のボタンの印も付け直す
+    tab.select(_tune_refresh, outputs=[tune_voice_dd], show_progress="hidden")
+    tab.select(None, inputs=[tune_emotion], js="(t) => { setTimeout(() => noaStyle.mark(t), 80); }")
 
 
     tune_voice_dd.change(
@@ -191,16 +200,8 @@ def build_tuning_panel():
         outputs=[tune_status],
     )
 
-    # ── ボイスの削除 (一番下) ──
-    gr.Markdown("#### ボイスの削除")
-    tune_del_ok = gr.Checkbox(
-        label="削除を許可（ゴミ箱へ移動。30日間は元に戻せて、その後は自動で完全削除）", value=False)
-    with gr.Row():
-        tune_del_btn = gr.Button("このボイスを削除", variant="stop")
-    tune_del_status = gr.Textbox(label="削除結果", interactive=False)
-
     tune_del_btn.click(
         _delete_to_trash, inputs=[tune_voice_dd, tune_del_ok],
         outputs=[tune_del_status, tune_voice_dd, tune_del_ok],
     )
-    return tune_temp, tune_extract_btn
+    return tune_voice_dd

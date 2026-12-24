@@ -377,7 +377,9 @@ class TTSWorker:
     def _get_design_engine(self):
         """ボイスデザインに使うエンジン。_design_lock を持って呼ぶ。
         v5 の MF 版は声の説明文を学習していないので、元モデルを別に読み込む。"""
-        if self._eng.supports_voice_caption():
+        with self._model_lock:  # 読み上げ用モデルを外した後だと、ここで読み込み直す
+            direct = self._eng.supports_voice_caption()
+        if direct:
             return self._eng
         if self._design_eng is None:
             from engine.irodori_v5_engine import IrodoriV5Engine
@@ -394,16 +396,51 @@ class TTSWorker:
     def _reap_design_engine(self):
         """ボイスデザイン用モデルを、Voice Studio と同じ待ち時間 (ui_idle_unload_sec) 使わなければ外す。"""
         from config import AppConfig
-        idle = max(30, int(AppConfig.load().ui_idle_unload_sec or 180))
         while True:
             time.sleep(15)
             with self._design_lock:
-                if self._design_eng is None or time.time() - self._design_used < idle:
+                if self._design_eng is None:
+                    continue
+                try:  # 設定の画面で変えた秒数を、起動し直さずに効かせる
+                    idle = max(30, int(AppConfig.load().ui_idle_unload_sec or 180))
+                except Exception:
+                    idle = 180
+                if time.time() - self._design_used < idle:
                     continue
                 with self._model_lock:
                     self._design_eng.unload()
                     self._design_eng = None
                 print("[daemon] ボイスデザイン用モデルを外しました (VRAM 解放)", flush=True)
+
+    def loaded_models(self) -> list:
+        """いま VRAM に載っているモデル。"read" = 読み上げ用、"design" = ボイスデザイン用。"""
+        return (["read"] if self._eng.loaded_models else []) + (["design"] if self._design_eng is not None else [])
+
+    def unload_models(self, everything: bool = False):
+        """モデルを VRAM から外す。ボイスデザイン用だけか、everything=True で読み上げ用も。
+        返り値: 外したものの名前 (loaded_models と同じ)。生成の最中で外せなかった時は None。
+        読み上げ用は、次に読む・作る時に読み込み直される (その 1 回だけ待つ)。"""
+        if not self._design_lock.acquire(timeout=1):
+            return None
+        try:
+            if not self._model_lock.acquire(timeout=1):
+                return None
+            try:
+                done = []
+                if self._design_eng is not None:
+                    self._design_eng.unload()
+                    self._design_eng = None
+                    done.append("design")
+                if everything and self._eng.loaded_models:
+                    self._eng.unload()
+                    done.insert(0, "read")
+                if done:
+                    print(f"[daemon] モデルを外しました (VRAM 解放): {' / '.join(done)}", flush=True)
+                return done
+            finally:
+                self._model_lock.release()
+        finally:
+            self._design_lock.release()
 
     def synthesize_wav(self, text: str, voice=None, speed=None, caption=None, cache=None):
         """_synthesize_wav の実体を、使用中の声の印 (busy_voices) つきで呼ぶ。"""

@@ -90,11 +90,6 @@ def _mascot_head_html() -> str:
   padding: 3px 8px; font-size: 15px; }}
 #noa-mute.off {{ background: #e8e8e8; opacity: .6; }}
 #noa-vol {{ flex: 1; accent-color: #7a5fd8; cursor: pointer; }}
-#noa-reopen {{
-  position: fixed; right: 12px; top: 64px; z-index: 2147483600; width: 70px;
-  cursor: pointer; display: none; pointer-events: auto;
-  filter: drop-shadow(0 4px 10px rgba(0,0,0,.35));
-}}
 /* 左側に立つ時 (台本ページで、説明する所が右にある時) */
 #noa-fixed.left {{ right: auto; left: 12px; flex-direction: row; }}
 #noa-fixed.left #noa-bubble {{ margin: 12px 0 0 8px; }}
@@ -143,6 +138,7 @@ def _mascot_js(page: str = "studio") -> str:
     (head/HTMLに<script>を埋めると Gradio6 がエスケープして実行されないため)。
     page="script" は台本ページ用で、script_page/server.py が noa.js として返す。"""
     import base64 as _b64
+    import os as _os
     import json as _json
     from pathlib import Path as _P
     noa_dir = _P(__file__).parent.parent / "assets" / "noa"
@@ -168,6 +164,8 @@ def _mascot_js(page: str = "studio") -> str:
     faq_js = _json.dumps(FAQ, ensure_ascii=False)
     search_js = (_P(__file__).parent / "noa_search.js").read_text(encoding="utf-8")
     default_img = faces.get("normal") or fallback
+    # 読み上げ係のポートは、スタジオの生成と同じ決め方にする。直書きだと、別ポートで立てた試しの画面のノアが、本番の読み上げを止めて喋る
+    tts_port = int(_os.environ.get("NOATTS_HTTP_PORT") or 7870)
     usage = {"script": "台本ページ", "settings": "読み上げ設定"} if page == "script" else {
         "intro": "かんたん紹介", "voiceclone": "ボイスクローン", "voicedesign": "ボイスデザイン", "tuning": "声の調整",
         "script": "台本", "settings": "読み上げ設定", "ai": "AIに喋らせる"}
@@ -181,9 +179,11 @@ def _mascot_js(page: str = "studio") -> str:
   const BUBBLE_IMGS = {bubble_imgs_js};
   const TRAY_POINT_IMG = "{point_img}";  // トレイ方向を指す指差し画像
   const DEFAULT_IMG = "{default_img}";
-  const TTS_URL = "http://127.0.0.1:7870/say";
+  const TTS_URL = "http://127.0.0.1:{tts_port}/say";
   // 台本ページの時だけ、ページの側から {{home, closed, onToggle, leave}} が渡ってくる
   const PAGE = host && host.home ? host : null, HOME_MODE = PAGE ? "script" : "intro";
+  // 「閉じる」で引っこむ先の顔 {{home, closed, onToggle}}。台本ページは PAGE そのもの、Voice Studio は init() で上の帯の #noa-home から作る
+  let HOME = PAGE;
   let mode = HOME_MODE, idx = 0, mouthTimer = null;
   {search_js}
 
@@ -221,8 +221,7 @@ def _mascot_js(page: str = "studio") -> str:
             <input id="noa-vol" type="range" min="0" max="100" value="100" title="音量">
           </div>
         </div>
-      </div>
-      <img id="noa-reopen" src="${{DEFAULT_IMG}}" alt="ノア" title="ノアを呼ぶ">`;
+      </div>`;
     while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
   }}
 
@@ -346,10 +345,13 @@ def _mascot_js(page: str = "studio") -> str:
     // リングは要素より大きく囲む。縦は特に大きめ(文字を横切る線に見えない)
     const PADX = 8, PADY = 16;
     const ring = _hlMarker.querySelector(".noa-marker-ring");
-    ring.style.left = (r.left - PADX) + "px";
-    ring.style.top = (r.top - PADY) + "px";
-    ring.style.width = (r.width + PADX * 2) + "px";
-    ring.style.height = (r.height + PADY * 2) + "px";
+    // 上の帯の顔のように画面の端にある物は、枠が切れないよう画面の内側で止める
+    const left = Math.max(2, r.left - PADX), right = Math.min(window.innerWidth - 2, r.right + PADX);
+    const top = Math.max(2, r.top - PADY), bottom = Math.min(window.innerHeight - 2, r.bottom + PADY);
+    ring.style.left = left + "px";
+    ring.style.top = top + "px";
+    ring.style.width = Math.max(0, right - left) + "px";
+    ring.style.height = Math.max(0, bottom - top) + "px";
     const hand = _hlMarker.querySelector(".noa-marker-hand");
     // 画像は左向きの指なので、要素の「右側」に置くと指先が要素を指す
     // 画面の右端にある時は、はみ出さない所まで寄せる (小さいボタンは指で隠れるので、枠だけにする)
@@ -473,13 +475,13 @@ def _mascot_js(page: str = "studio") -> str:
   // (未unlock時のみ)。一定時間で消える。
   let _begTimer = null;
   function begNotToDelete(cb) {{
-    speak("ま、待ってくださいー！ 閉じるボタンを押せば小さくなりますから、消さないでくださいー…");
+    speak("ま、待ってくださいー！ 閉じるボタンを押せば、左上の顔に引っこみますから、消さないでくださいー…");
     let beg = document.getElementById("noa-beg");
     if (!beg) {{
       beg = document.createElement("div");
       beg.id = "noa-beg";
       beg.innerHTML = '<img src="' + (FACES["naki"] || "") + '">' +
-        '<div class="noa-beg-bubble">待ってくださいー！ 「閉じる」ボタンを押せば小さくなりますから、消さないでくださいー…</div>';
+        '<div class="noa-beg-bubble">待ってくださいー！ 「閉じる」ボタンを押せば、左上の顔に引っこみますから、消さないでくださいー…</div>';
       document.body.appendChild(beg);
     }}
     // チェックボックス付近に配置
@@ -539,9 +541,8 @@ def _mascot_js(page: str = "studio") -> str:
             setTimeout(() => {{
               box.style.display = "none";
               box.classList.remove("noa-crumbling");
-              const r = document.getElementById("noa-reopen");
-              if (r) r.style.display = "none";  // 完全にOFF(小さいノアも出さない)
-              if (PAGE) atHome(true);
+              atHome(true);
+              if (!PAGE) showHome(false);  // Voice Studio は顔も消す (戻すのは設定タブ)。台本ページは顔が残る
               // 以降は設定で普通にON/OFFできるよう unlock
               noaUnlocked = true;
               try {{ localStorage.setItem("noaUnlocked", "1"); }} catch (e) {{}}
@@ -589,15 +590,21 @@ def _mascot_js(page: str = "studio") -> str:
     showHit();
   }}
 
-  // 台本ページ: 「閉じる」で左上の顔 (PAGE.home) に引っこむ。顔を押すと出てくる
+  // 「閉じる」で上の帯の顔 (HOME.home) に引っこむ。顔を押すと出てくる。Voice Studio も台本ページも同じ
   function atHome(home) {{
-    PAGE.home.classList.toggle("out", !home);
-    PAGE.home.title = home ? "ノアを呼ぶ" : "ノアは外に出ています (押すと戻る)";
-    PAGE.onToggle(home);
+    HOME.home.classList.toggle("out", !home);
+    HOME.home.title = home ? "ノアを呼ぶ" : "ノアは外に出ています (押すと戻る)";
+    HOME.onToggle(home);
+  }}
+  // Voice Studio だけ: 設定の「ノアを表示する」を切った時は、顔ごと消す
+  function showHome(on) {{ (HOME.home.closest("#top-noa") || HOME.home).style.display = on ? "" : "none"; }}
+  function hush() {{
+    clearHighlight(); showTrayPointer(false); _hlSeq++;
+    fetch(TTS_STOP, {{ method: "POST" }}).catch(() => {{}});
   }}
   function slide(box, back) {{
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
-    const img = document.getElementById("noa-img"), a = img.getBoundingClientRect(), h = PAGE.home.getBoundingClientRect();
+    const img = document.getElementById("noa-img"), a = img.getBoundingClientRect(), h = HOME.home.getBoundingClientRect();
     const small = {{ transform: `translate(${{h.left + h.width / 2 - a.left - a.width / 2}}px, ${{h.top + h.height / 2 - a.top - a.height / 2}}px) scale(${{h.width / a.width}})` }};
     const frames = [{{ transform: "none" }}, small], fade = [{{ opacity: 1 }}, {{ opacity: 0 }}], o = {{ duration: 320, easing: "ease-in-out", direction: back ? "normal" : "reverse" }};
     document.getElementById("noa-bubble").animate(fade, {{ ...o, duration: back ? 160 : 320 }});
@@ -605,17 +612,16 @@ def _mascot_js(page: str = "studio") -> str:
   }}
   async function goHome() {{
     const box = document.getElementById("noa-fixed");
-    clearHighlight(); showTrayPointer(false); _hlSeq++;
-    fetch(TTS_STOP, {{ method: "POST" }}).catch(() => {{}});
+    hush();
     await slide(box, true);
     box.style.display = "none";
     atHome(true);
   }}
-  function comeOut() {{
+  function comeOut(m) {{
     const box = document.getElementById("noa-fixed");
     box.style.display = "flex"; box.classList.remove("noa-crumbling");
     atHome(false);
-    setMode("script");
+    setMode(m || HOME_MODE);
     slide(box, false);
   }}
 
@@ -623,11 +629,16 @@ def _mascot_js(page: str = "studio") -> str:
     if (!document.body) {{ setTimeout(init, 200); return; }}
     injectMascot();  // body にマスコットを挿入
     const box = document.getElementById("noa-fixed");
-    const reopen = document.getElementById("noa-reopen");
     const nextBtn = document.getElementById("noa-next");
     const closeBtn = document.getElementById("noa-close");
     if (!box || !nextBtn) {{ setTimeout(init, 500); return; }}
     if (box.dataset.inited) return;
+    if (!HOME) {{
+      // Voice Studio: 顔は上の帯 (ui/look.py の NOA_HOME)。閉じたかどうかは、ブラウザに覚える
+      const home = document.getElementById("noa-home");
+      if (!home) {{ setTimeout(init, 300); return; }}
+      HOME = {{ home, closed: recall("noaHome") === "1", onToggle: v => remember("noaHome", v ? "1" : "0") }};
+    }}
     box.dataset.inited = "1";
 
     // data-mode を持つボタン(ヘルプ/応援 + サブメニュー)
@@ -649,7 +660,8 @@ def _mascot_js(page: str = "studio") -> str:
       if (mode === "search") {{ searchStep(-1); return; }}  // 検索結果を前へ
       const n = linesOf(mode).length; idx = (idx - 1 + n) % n; show(idx);
     }};
-    closeBtn.onclick = PAGE ? goHome : () => {{ box.style.display = "none"; reopen.style.display = "block"; highlightTarget(); showTrayPointer(false); fetch(TTS_STOP, {{ method: "POST" }}).catch(() => {{}}); }};
+    closeBtn.onclick = () => goHome();
+    HOME.home.onclick = () => box.style.display === "none" ? comeOut() : goHome();
     // 読み上げ ON/OFF トグル
     const muteBtn = document.getElementById("noa-mute");
     const drawMute = () => {{ muteBtn.textContent = noaMuted ? "🔇" : "🔊"; muteBtn.classList.toggle("off", noaMuted); }};
@@ -675,7 +687,6 @@ def _mascot_js(page: str = "studio") -> str:
     if (PAGE) {{
       // 押したボタンに焦点が残ると、台本ページのキー操作 (スペースで聞く など) が効かなくなる
       box.addEventListener("click", e => {{ const b = e.target.closest("button"); if (b && e.detail) b.blur(); }});
-      PAGE.home.onclick = () => box.style.display === "none" ? comeOut() : goHome();
       // Voice Studio の「台本」の案内から来た時は、閉じてあっても出てくる
       let follow = null;
       try {{ follow = sessionStorage.getItem("noaFollow"); sessionStorage.removeItem("noaFollow"); }} catch (e) {{}}
@@ -691,16 +702,9 @@ def _mascot_js(page: str = "studio") -> str:
       if (cb.dataset.noaWatched) return;
       cb.dataset.noaWatched = "1";
       const applyVisible = (visible) => {{
-        const b = document.getElementById("noa-fixed");
-        const r = document.getElementById("noa-reopen");
-        if (visible) {{
-          if (b) {{ b.style.display = "flex"; b.classList.remove("noa-crumbling"); }}
-          if (r) r.style.display = "none";
-          setMode("intro");
-        }} else {{
-          if (b) b.style.display = "none";
-          if (r) r.style.display = "none";
-        }}
+        showHome(visible);
+        if (visible) comeOut();
+        else {{ hush(); box.style.display = "none"; atHome(true); }}
       }};
       // change を監視。OFFにされた時、未unlockなら泣いて訴え + ONに戻す
       // (チェックは即戻すが、Gradio状態を壊さないよう change 後に setTimeout で戻す)
@@ -715,11 +719,10 @@ def _mascot_js(page: str = "studio") -> str:
       }});
     }}
     watchVisibleToggle();
-    reopen.onclick = () => {{ reopen.style.display = "none"; box.style.display = "flex"; setMode("intro"); }};
-    // 台本ページから「ボイス作成の画面で案内を見る」で来た時は、その案内から始める
+    // 台本ページから「ボイス作成の画面で案内を見る」で来た時は、閉じてあっても、その案内から始める
     const from = SCRIPTS[(location.hash.match(/^#noa=(\\w+)$/) || [])[1]] && location.hash.slice(5);
     if (from) history.replaceState(null, "", location.pathname + location.search);
-    setMode(from || "intro");
+    if (HOME.closed && !from) box.style.display = "none"; else comeOut(from);
   }}
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", init);
@@ -737,7 +740,7 @@ _APP_CSS = """
   margin-left: auto !important;
   margin-right: auto !important;
 }
-/* 話し方のボタン (保存済みボイス調整) */
+/* 話し方のボタン (保存した声を調整) */
 .sty-box { gap: 6px !important; }
 .sty-row { gap: 6px !important; flex-wrap: wrap !important; align-items: center !important; }
 .sty-row > * { flex: 0 0 auto !important; min-width: 0 !important; width: auto !important; }

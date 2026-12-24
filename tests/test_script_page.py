@@ -161,6 +161,16 @@ check("人数ごとの見本は 1〜4 人で、話し方は全部ボタンにあ
 
 e = post("export", {"title": "../灯台:夜", "files": [{"file": "a/b", "take": r["id"]}], "table": [["ID"], [1]]}).json()
 check("書き出し先は output の中", Path(e["dir"]).parent == tmp / "out" and sf.info(str(Path(e["dir"]) / "ab.wav")).frames > 0 and (Path(e["dir"]) / "台本.csv").is_file(), e)
+opened = []
+with mock.patch.object(server, "open_folder", opened.append):
+    o1 = post("open", {"title": "../灯台:夜"}).json()
+    o2 = post("open", {"title": "まだ書き出していない台本"}).json()
+    o3 = post("open", {"title": "..\\..\\Windows"}).json()
+    o4 = post("open", {"title": "x"}, headers={"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site"})
+check("書き出したフォルダを開く", o1["exported"] and opened[0] == Path(e["dir"]) and o1["dir"] == e["dir"], (o1, opened))
+check("まだ書き出していない台本は、親の output を開く", not o2["exported"] and opened[1] == tmp / "out", (o2, opened))
+check("開けるのは output とその中だけ", len(opened) == 3 and all(p == tmp / "out" or p.parent == tmp / "out" for p in opened) and not o3["exported"], opened)
+check("よそのページからは開かせない", o4.status_code == 403, o4.status_code)
 
 for row in res:
     print(*row, sep=" | ")

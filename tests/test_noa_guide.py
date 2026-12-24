@@ -5,6 +5,7 @@
 実行: python tests/test_noa_guide.py
 """
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -46,6 +47,8 @@ want = {(n, t) for n, s in steps for k in ("click", "point") if s.get(k) for t i
 ok("開くタブが全部ある", not (d := [x for x in want if x[1] not in tabs]), (d, tabs))
 ai = (_ROOT / "assets/ai_prompt.txt").read_text(encoding="utf-8").strip()
 ok("AI に貼る文が、README 3 つと同じ", not (d := [n for n in ("README.md", "README.en.md", "README.zh.md") if ai not in (_ROOT / n).read_text(encoding="utf-8")]), d)
+# ポートを変えて立てている時 (試しの読み上げ係に向けてテストを回す時) は、画面に出す文もそのポートになる
+shown = ai.replace("127.0.0.1:7870", f"127.0.0.1:{os.environ.get('NOATTS_HTTP_PORT') or 7870}")
 import tray  # noqa: E402
 import tts_api_window  # noqa: E402
 from html import unescape  # noqa: E402
@@ -53,13 +56,13 @@ got, notes = [], []
 tray.copy_text, tray._notify = got.append, lambda msg, title: notes.append(title)
 menu = next(i for i in tray.build_menu().items if "AI連携" in i.text)
 menu.submenu.items[0](None)
-ok("トレイから AI に貼る文をコピーできる", got == [ai] and notes == ["AI に貼る文をコピーしました"], notes)
+ok("トレイから AI に貼る文をコピーできる", got == [shown] and notes == ["AI に貼る文をコピーしました"], notes)
 opened = []
 tray._spawn_tts_window = lambda *a: opened.append(a)
 menu.submenu.items[1](None)
 ok("トレイの「使い方を見る」は、窓の AI連携 を開く", opened == [("--ai",)], opened)
 page = tts_api_window._render_html(True)
-ok("読み上げ設定の窓にも同じ文がある", ai in unescape(page) and "FOCUS_AI=true" in page and "FOCUS_AI=true" not in tts_api_window._render_html())
+ok("読み上げ設定の窓にも同じ文がある", shown in unescape(page) and "FOCUS_AI=true" in page and "FOCUS_AI=true" not in tts_api_window._render_html())
 
 from voice.random_desc import BOY, GIRL, PARTS, make  # noqa: E402
 for who in (GIRL, BOY):
@@ -90,6 +93,13 @@ page_js = mascot._mascot_js("script")
 page_modes = set(re.findall(r'data-mode="(\w+)"', page_js))
 ok("台本ページの案内のボタンと台本がそろっている", page_modes - {"help"} == set(json.loads(re.search(r"const SCRIPTS = (\{.*?\});\n", page_js).group(1))) - {"help"}, page_modes)
 ok("台本ページには画像を埋め込まない", "base64" not in page_js and len(page_js) < 200_000, len(page_js))
+ok("Voice Studio にも、台本ページと同じ顔がある", 'id="noa-home"' in src and 'elem_id="top-noa"' in src and 'id="noa-home"' in (_ROOT / "script_page/web/index.html").read_text(encoding="utf-8"))
+ok("浮いた顔は、もう無い", "noa-reopen" not in js + page_js + mascot._mascot_head_html())
+was = os.environ.get("NOATTS_HTTP_PORT")
+os.environ["NOATTS_HTTP_PORT"] = "7999"
+ok("ノアの声は、スタジオと同じポートの読み上げ係へ送る", all('"http://127.0.0.1:7999/say"' in mascot._mascot_js(p) for p in ("studio", "script")))
+os.environ.pop("NOATTS_HTTP_PORT") if was is None else os.environ.update(NOATTS_HTTP_PORT=was)
+ok("ポートを指定しなければ 7870 番", was is not None or '"http://127.0.0.1:7870/say"' in mascot._mascot_js())
 ok("使えない話を案内しない", not (d := [n for n, t in texts if re.search(r"トレイアイコン設定|絵文字ボタン|v3で", t)]), d)
 
 # ── 2. 検索・読み上げ・話し方のボタン (node) ──

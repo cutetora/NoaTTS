@@ -26,6 +26,17 @@ def _free():
         _model = None   # ctranslate2 は、参照が無くなると VRAM を返す (CUDA の土台の約 0.5GB は、アプリを閉じるまで残る)
 
 
+def loaded() -> bool:
+    return _model is not None
+
+
+def free() -> bool:
+    """Whisper を今すぐ VRAM から外す (設定の画面のボタン)。載っていなかった時は False"""
+    was = loaded()
+    _free()
+    return was
+
+
 def _load():
     global _model
     if _model is None:

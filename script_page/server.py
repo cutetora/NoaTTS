@@ -17,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 
-from config import BASE_DIR
+from config import BASE_DIR, open_folder
 from engine.engine_control import cfg, get_engine
 from engine.say_error import UserError, say_error
 from ui import mascot
@@ -104,9 +104,14 @@ def parse_table(name: str, raw: bytes) -> list[dict]:
     return rows
 
 
+def _export_dir(title) -> Path:
+    """書き出し先。台本の名前だけから決める (画面からは、場所そのものを受け取らない)"""
+    name = re.sub(r'[\\/:*?"<>|.\x00-\x1f]+', "_", str(title or "")).strip() or "台本"
+    return Path(cfg.output_dir) / name
+
+
 def export(o: dict) -> dict:
-    name = re.sub(r'[\\/:*?"<>|.\x00-\x1f]+', "_", str(o.get("title") or "")).strip() or "台本"
-    d = Path(cfg.output_dir) / name
+    d = _export_dir(o.get("title"))
     d.mkdir(parents=True, exist_ok=True)
     n = 0
     for f in o.get("files", []):
@@ -116,6 +121,17 @@ def export(o: dict) -> dict:
     with open(d / "台本.csv", "w", encoding="utf-8-sig", newline="") as fp:
         csv.writer(fp).writerows(o.get("table", []))
     return {"ok": True, "n": n, "dir": str(d)}
+
+
+def open_export(o: dict) -> dict:
+    """書き出したフォルダを開く。この台本をまだ書き出していない時は、親の output/ を開く (exported=False)"""
+    d = _export_dir(o.get("title"))
+    exported = d.is_dir()
+    if not exported:
+        d = Path(cfg.output_dir)
+        d.mkdir(parents=True, exist_ok=True)
+    open_folder(d)
+    return {"ok": True, "dir": str(d), "exported": exported}
 
 
 def boot(req: Request) -> dict:
@@ -202,6 +218,7 @@ page = Starlette(routes=[
     Route("/api/state", _api(save_state, "json"), methods=["POST"]),
     Route("/api/parse", _api(lambda name, raw: {"rows": parse_table(name, raw)}, "raw"), methods=["POST"]),
     Route("/api/export", _api(export, "json"), methods=["POST"]),
+    Route("/api/open", _api(open_export, "json"), methods=["POST"]),
     Route("/take/{key}.wav", _api(take)),
     Route("/noa.js", _api(noa)),
     Route("/noa.css", _api(noa)),

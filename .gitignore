@@ -54,6 +54,12 @@ gap.txt
 firstcut.txt
 nosplit.txt
 pause.txt
+tailpad.txt
+# 音声キャッシュ (同じ文の使い回し) の ON の印と、ためた WAV
+tts_cache.flag
+cache/
+# 読み上げの使い捨ての一時 WAV (daemon が起動時に掃除する)
+tmp_say/
 
 # ログ
 *.log

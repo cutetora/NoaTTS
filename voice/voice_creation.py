@@ -29,6 +29,7 @@ from engine.engine_control import (
 TEST_TEXT = "こんにちは、テスト音声です。"                        # テスト文が空の時に読む文
 DESIGN_EXAMPLE = "高めの声で可愛い感じの少女、元気でハキハキした話し方"  # 「声の説明」が空の時に使う文
 REF_TEXT = "こんにちは。今日はいい天気ですね。少し歩いて、おいしいものを食べに行きませんか？"  # お手本の文。読むと 7 秒くらい
+TAKE_TEXT = "おはようございます。今日も一日、よろしくお願いします。"   # 言い方を聞き比べる文
 
 
 def refresh_voice_list():
@@ -179,44 +180,80 @@ def gen_voice_design(language, voice_desc, test_text, num_samples, progress=gr.P
         return [], [], [], msg
 
 
-def gen_clone_refs(sample_audio, text, count=3, progress=gr.Progress()):
-    """サンプルの声をまねて、クローンの参照音声にする長めの音声を作る。返り値は gen_voice_design と同じ並び。
+def as_ref(audio):
+    """カードの参照音声にする形 (float32・前後の無音なし) にする。返り値: (wav, sr)。
+    保存する時と、保存の前に読ませる時で同じ形にしないと、聞いた言い方とカードの言い方がずれる。"""
+    sr, wav = audio
+    wav = np.asarray(wav)
+    if wav.dtype == np.int16:
+        wav = wav.astype(np.float32) / 32768.0
+    return trim_silence(wav, sr), sr
 
-    「声の説明」と seed が同じでも、文を変えると別の声になる (docs/pitfalls.md)。だから説明からは作らない。"""
-    path = None
+
+def ref_seconds(audio) -> float:
+    """カードの参照音声にした時の長さ (秒)。"""
+    wav, sr = as_ref(audio)
+    return len(wav) / sr
+
+
+def _read_as_clone(ref_audio, text, count, what, progress):
+    """ref_audio をお手本にして、text を seed を変えて count 回読む。返り値: (音声のリスト, seed のリスト)。
+    ザラザラの印は付けない。基準 (engine/voice_check.py) は説明から作ったサンプルに合わせたもので、
+    まねて読んだ音は、きれいでも 2〜5dB 低く出る (2026-12-24 に 16 本で測った)。"""
+    if ref_audio is None:
+        raise UserError("先に「サンプル生成」で声を作ってください")
+    eng = get_engine()
+    monitor.start(f"{what}を作成")
+    fd, path = tempfile.mkstemp(prefix="noa_sample_", suffix=".wav")
+    os.close(fd)
     try:
-        if sample_audio is None:
-            raise UserError("先に「サンプル生成」で声を作って、「保存サンプル番号」で選んでください")
-        text = (text or "").strip() or REF_TEXT
-        eng = get_engine()
-        monitor.start("クローン用のお手本を作成")
-        sr, wav = sample_audio
-        fd, path = tempfile.mkstemp(prefix="noa_sample_", suffix=".wav")
-        os.close(fd)
-        sf.write(path, trim_silence(np.asarray(wav), sr), sr)
-        audios, seeds, rough = [], [], []
+        sf.write(path, *as_ref(ref_audio))
+        audios, seeds = [], []
         for i in range(count):
-            monitor.update(i / count, f"お手本 {i+1}/{count} 生成中...")
-            progress(i / count, desc=f"お手本を作成中 {i+1}/{count}...")
+            monitor.update(i / count, f"{what} {i+1}/{count} 生成中...")
+            progress(i / count, desc=f"{what}を作成中 {i+1}/{count}...")
             seed = random.randint(0, 2**31 - 1)
             out, out_sr = eng.generate_voice_clone(text=text, ref_audio=path, seed=seed)[0]
             audios.append((out_sr, out))
             seeds.append(seed)
-            rough.append(roughness(out, out_sr) > 0)
-        secs = [len(trim_silence(w, r)) / r for r, w in audios]
+        return audios, seeds
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
+def gen_clone_refs(sample_audio, text, count=3, progress=gr.Progress()):
+    """サンプルの声をまねて、クローンの参照音声にする長めの音声を作る。返り値: (音声のリスト, seed のリスト, 結果の文)。
+
+    「声の説明」と seed が同じでも、文を変えると別の声になる (docs/pitfalls.md)。だから説明からは作らない。"""
+    try:
+        text = (text or "").strip() or REF_TEXT
+        audios, seeds = _read_as_clone(sample_audio, text, count, "お手本", progress)
+        secs = [ref_seconds(a) for a in audios]
         msg = "お手本を作りました。長さ: " + " / ".join(f"{s:.1f}秒" for s in secs)
         if min(secs) < DESIGN_CLONE_REF_MIN_SEC or max(secs) > DESIGN_CLONE_REF_MAX_SEC:
             msg += (f"\n⚠️ {DESIGN_CLONE_REF_MIN_SEC:.0f}〜{DESIGN_CLONE_REF_MAX_SEC:.0f}秒が目安です。"
                     "「お手本の文」の長さを変えて、もう一度作ってください")
         monitor.finish(msg.split("\n")[0])
-        return audios, seeds, rough, msg
+        return audios, seeds, msg
     except Exception as e:
         msg = say_error(e)
         monitor.finish(msg)
-        return [], [], [], msg
-    finally:
-        if path:
-            Path(path).unlink(missing_ok=True)
+        return [], [], msg
+
+
+def gen_takes(ref_audio, text, count=5, progress=gr.Progress()):
+    """保存したカードが読むのと同じやり方 (ref_audio をお手本に、seed を固定) で、seed 違いを count 本読む。
+    返り値: (音声のリスト, seed のリスト, 結果の文)。"""
+    try:
+        text = (text or "").strip() or TAKE_TEXT
+        audios, seeds = _read_as_clone(ref_audio, text, count, "言い方", progress)
+        msg = f"{count} 通り読みました。聞いて、好きな言い方を選んでください\nSeed: " + " / ".join(map(str, seeds))
+        monitor.finish(msg.split("\n")[0])
+        return audios, seeds, msg
+    except Exception as e:
+        msg = say_error(e)
+        monitor.finish(msg)
+        return [], [], msg
 
 
 def gen_voice_clone(ref_audio_path, ref_text, language, test_text, progress=gr.Progress()):
@@ -346,6 +383,7 @@ print("OK")
 def save_voice_action(name, voice_type, language, speaker, voice_desc,
                       ref_audio_path, ref_text, sample_audio,
                       seed=-1, attribute="", speed=1.0, max_pause_sec=0.0):
+    """Returns (status_msg, saved)。同じ名前のカードがあれば、その上に書く (確かめるのは呼ぶ側)。"""
     try:
         name = checked_name(name, "名前")
         if voice_type == "clone" and not (ref_audio_path and os.path.exists(ref_audio_path)):
@@ -378,9 +416,9 @@ def save_voice_action(name, voice_type, language, speaker, voice_desc,
 
         vm.save_voice(vc, sample_audio=sample_wav, sample_sr=sample_sr,
                        ref_audio_data=ref_data, ref_sr=ref_sr_val)
-        return f"'{name}' を保存しました", gr.update(choices=vm.get_voice_choices())
+        return f"'{name}' を保存しました", True
     except Exception as e:
-        return f"保存できませんでした。{say_error(e)}", gr.update()
+        return f"保存できませんでした。{say_error(e)}", False
 
 
 def extract_prompt_cache(name):
@@ -475,6 +513,13 @@ def _find_existing_voice_dir(base, name):
     return None
 
 
+def taken_name(name) -> str:
+    """同じ名前 (大文字小文字は区別しない) のカードがあれば、そのフォルダ名。無ければ ""。"""
+    name = (name or "").strip()
+    p = _find_existing_voice_dir(cfg.voices_dir, name) if name else None
+    return p.name if p else ""
+
+
 def save_design_as_clone(name, sample_audio, seed, ref_text, language,
                          voice_desc="", attribute="", overwrite=False,
                          extract_prompt=False):
@@ -499,19 +544,19 @@ def save_design_as_clone(name, sample_audio, seed, ref_text, language,
     if wav.dtype == np.int16:
         wav = wav.astype(np.float32) / 32768.0
     # 先頭・末尾の無音は参照音声としてノイズになるので落とす (sample.wav は元のまま残す)
-    ref_wav = trim_silence(wav, sr)
+    ref_wav, _ = as_ref(sample_audio)
     dur = len(ref_wav) / sr
     warn = ""
     if not (DESIGN_CLONE_REF_MIN_SEC <= dur <= DESIGN_CLONE_REF_MAX_SEC):
         warn = (f"\n⚠️ 参照音声が {dur:.1f}秒です (推奨 {DESIGN_CLONE_REF_MIN_SEC:.0f}〜"
-                f"{DESIGN_CLONE_REF_MAX_SEC:.0f}秒)。「クローン用のお手本を作る」で、ちょうどいい長さのお手本を作れます")
+                f"{DESIGN_CLONE_REF_MAX_SEC:.0f}秒)。「お手本を作る」で、ちょうどいい長さのお手本を作れます")
 
     existing = _find_existing_voice_dir(voice_dir.parent, name)
     backup_root = None
     if existing is not None:
         if not overwrite:
             return (f"'{existing.name}' ({_voice_type_of(existing)}) は既に存在します。"
-                    f"上書きするなら「上書きを許可」にチェックして、もう一度押してください"), False
+                    f"上書きするなら、上書きにチェックして、もう一度押してください"), False
         # 先に消さず、まず退避する。保存に失敗した時に旧カードも新カードも無くなるのを防ぐ。
         # 退避先は voices_dir の外 (残骸がボイス一覧に出ないように) で、rename できる同一ドライブ。
         try:
@@ -544,7 +589,7 @@ def save_design_as_clone(name, sample_audio, seed, ref_text, language,
     if backup_root is not None:
         shutil.rmtree(backup_root, ignore_errors=True)
 
-    msg = f"'{name}' をクローンカードとして保存しました (seed={seed}, 参照音声 {dur:.1f}秒)"
+    msg = f"'{name}' を保存しました (お手本 {dur:.1f}秒, seed={seed})"
     if backup_root is not None:
         # daemon はボイスの読み込みを起動時と切替時にしか行わない
         msg += "\n(上書きしました。読み上げ中のボイスなら、別のボイスへ切り替えてから選び直すと反映されます)"

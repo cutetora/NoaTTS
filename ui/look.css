@@ -41,6 +41,10 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 [data-look] #topbar>*{flex:0 0 auto!important;width:auto!important;min-width:0!important;border:0;background:none;overflow:visible}
 [data-look] #topbar>#top-state{flex:1 1 0!important}
 [data-look] #topbar *{margin:0}
+/* 「閉じる」でノアが引っこむ顔。台本ページ (script_page/web/app.css の #noa-home) と同じ大きさ・同じ動き・前の部品から 12px */
+[data-look] #topbar>#top-noa{margin-left:-8px}#top-noa .html-container{padding:0}
+#noa-home{display:block;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;transition:opacity .2s,scale .15s}#noa-home:hover{scale:1.12}#noa-home.out{opacity:.35}
+#noa-home img{display:block;width:34px;height:34px;max-width:none}
 #top-brand :is(b,span){white-space:nowrap}#top-brand b{font-size:1.2em;font-weight:600;color:var(--ink)}#top-brand span{margin-left:9px!important;color:var(--muted)}
 #top-state .prose,#top-state .html-container>*{max-width:none}
 #top-state .st-model::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#5fb87f;vertical-align:1px}#top-state .st-model.wait::before{background:var(--gold)}#top-state .st-model.ng::before{background:var(--warn)}
@@ -91,6 +95,32 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 [data-look] .prose hr{display:none}
 [data-look] .prose>:is(h3,h4),[data-look] .prose>*>:is(h3,h4){border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
 [data-look] .prose code{background:var(--raise);color:var(--ink);border:0;border-radius:var(--r)}
+
+/* 結果の文の欄は、文が出るまで場所を取らない (ui/ui_voice_create/parts.py の note) */
+[data-look] .gradio-container .note:has(:is(textarea,input):placeholder-shown){display:none}
+/* 手順の説明 (小さく、薄く) と、囲み (🎲 の組み合わせ) */
+[data-look] .gradio-container .hint{color:var(--muted);font-size:13px;line-height:1.6}
+[data-look] .gradio-container .boxed{padding:10px 12px 12px;border:1px solid var(--line);border-radius:var(--r);gap:8px}
+[data-look] .gradio-container .boxed-top{align-items:center}[data-look] .boxed-top .seg .wrap{flex-wrap:nowrap}
+/* 聞いて選ぶ 1 行 (サンプル・お手本・言い方)。Gradio の音声の部品を「名前・再生・波形・長さ」の 1 行に詰める。
+   部品の中のクラス名 (.component-wrapper など) は Gradio 6.34 のもの。変わると、詰まらずに元の高さで出る */
+[data-look] .gradio-container .picks{gap:8px}
+[data-look] .gradio-container .smp{align-items:center!important;gap:10px}
+[data-look] .gradio-container .smp>button{flex:0 0 118px;margin:0!important}
+[data-look] .gradio-container .smp>.block{display:flex;align-items:center;gap:10px;height:50px;min-height:0;padding:0 12px!important}
+[data-look] .gradio-container .smp:has(>button.primary)>:is(.block,.smp-text){border-color:var(--pick)!important}
+[data-look] .gradio-container .smp>.block>label{position:static;flex:none;margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--mid);font-size:13px}
+[data-look] .gradio-container .smp>.block>.icon-button-wrapper{position:static;order:9;flex:none;background:none;border:0}
+[data-look] .gradio-container .smp>.block>.empty{display:none}
+[data-look] .gradio-container .smp>.block:has(>.empty)>label{color:var(--muted)}
+[data-look] .gradio-container .smp .component-wrapper{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(40px,1fr) auto;align-items:center;column-gap:10px;padding:0}
+[data-look] .gradio-container .smp .controls{grid-area:1/1;display:block;margin:0;min-width:0}
+[data-look] .gradio-container .smp .controls :is(.control-wrapper,.settings-wrapper,.rewind,.skip){display:none}
+[data-look] .gradio-container .smp .play-pause-wrapper{display:block}
+[data-look] .gradio-container .smp .waveform-container{grid-area:1/2;min-width:0;height:34px;overflow:hidden}
+[data-look] .gradio-container .smp .timestamps{grid-area:1/3;display:block;padding:0;margin:0}
+[data-look] .gradio-container .smp .timestamps #time{display:none}
+[data-look] .gradio-container .smp>.smp-text{flex:1;min-width:0;height:50px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
 
 /* 作っている間の表示。文の欄に重ねると読めないので、音声の枠だけに出す (進み具合は上の帯にも出る) */
 [data-look] .gradio-container [data-testid=status-tracker]:not(.hide){background:var(--panel)}
