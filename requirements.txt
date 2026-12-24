@@ -19,7 +19,7 @@ dacvae @ git+https://github.com/facebookresearch/dacvae.git@414c20785fc3a2837307
 # Irodori-TTS v5 (transformers 5 系を引き込む)
 irodori-tts @ git+https://github.com/Aratako/Irodori-TTS.git@149d17f3a45d6c81c132c79c5f17d7bd4780af2b
 
-# --- Web UI / 台本ページ (app.py, script_page/) ---
+# --- Web UI / セリフ一括生成 (app.py) ---
 gradio>=6.0,<7        # 動作確認: 6.12.0
 pandas
 openpyxl
@@ -28,7 +28,7 @@ openpyxl
 soundfile
 librosa
 numpy
-faster-whisper        # 台本ページの聞き取りチェック
+faster-whisper        # セリフ内容チェック (Whisper 照合)
 audiotsm              # 話速調整 (WSOLA)
 demucs                # ボイスクローン時の BGM 除去 (任意機能)
 requests

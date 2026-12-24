@@ -31,6 +31,7 @@ The tricky settings? The mascot "Noa" walks you through them right on screen.
 
 | Version | Highlights |
 |---|---|
+| **v2.0.2** | New **Script page**: build a script line by line while listening, and change the delivery partway through a line (it replaces the batch generation tab) / voice creation reorganized into 3 tabs / **5 bundled voices** / a ready-made prompt that lets AI assistants speak / free up VRAM from the Settings tab |
 | **v2.0.1** | The tray now notifies you if read-aloud stops while starting up. Fixed `NoaTTS.exe` in a development folder launching with an old Python |
 | **v2.0.0** | **Runs on Irodori-TTS v5 alone.** Read-aloud is faster (about 1 s per sentence), and voice design also uses v5. Qwen3-TTS, Irodori v3 and Lightweight mode have been removed ([details](#irodori-v5) · [notes on updating from v1](#upgrade-v2)) |
 | **v1.4.2** | README refresh (this section and the Design → Clone card guide) |
@@ -610,7 +611,7 @@ The `.py` files directly at the root are the entry points (`app.py` / `tray.py` 
 
 ## Changelog
 
-For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.1**. Recent changes are summarized in [What's new](#whats-new).
+For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.2**. Recent changes are summarized in [What's new](#whats-new).
 
 ---
 
