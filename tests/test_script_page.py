@@ -88,6 +88,8 @@ post("look", {"look": "<x>"})
 check("知らない見た目は暗いにする", c.get("/script/api/look").json()["look"] == "a")
 from ui import look as studio_look  # noqa: E402
 check("Voice Studio の色が look.css から入る", studio_look.head().count("--bg:#") == 2 and "&lt;b&gt;" in studio_look.status_line("✅ 準備完了", "<b>", 0.5))
+zooms = re.findall(r"--z:([\d.]+);--zi:([\d.]+)", studio_look.head())
+check("広い画面の拡大率と、一覧や表を等倍に戻す率がそろっている", len(zooms) == 3 and all(abs(float(z) * float(zi) - 1) < 1e-5 for z, zi in zooms))
 
 boot = c.get("/script/api/boot").json()
 check("声の一覧", [(v["name"], v["usable"]) for v in boot["voices"]] == [("empty", False), ("made", True), ("made2", True), ("soft", True)] and boot["state"] is None, boot["voices"])
