@@ -1,7 +1,7 @@
 // 人数ごとの見本。書き方の手本も兼ねるので、貼り付けて作る時と同じ形で書く。
 // 同じ喫茶店の続きもの (2 は 1 の翌朝、4 の猫の名前は 3 から)。1 本だけ聞いても分かるように書くこと。
 // cast = 役: [同梱の声, その声が無い時に探す言葉]
-const NOA = ['noa', /少女|女の子/], MAN = ['man', /男性|青年/], GIRL = ['preset_soft', /少女|女の子|女性/], TELL = ['preset_cool', /落ち着|女性|男性/];
+const NOA = ['noa', /少女|女の子/], MAN = ['man_soft', /男性|青年/], GIRL = ['preset_soft', /少女|女の子|女性/], TELL = ['preset_cool', /落ち着|女性|男性/];
 export const SAMPLES = [
   { n: 1, name: '留守番電話', cast: { ノア: NOA }, src: `ノア（元気）「もしもし、店長？ ノアです。……あ、留守電かあ。」
 ノア「えっと、お店の片づけ、おわりました。看板も中に入れましたよー。」
@@ -66,11 +66,12 @@ export const SAMPLES = [
 雨は、明けがたに、やみました。でも、だれもそれを言いませんでした。
 （優しい）だからわたしは、いまもこの店にいます。名前は、カラメルといいます。` },
 ];
-// 役 → 声。同じ声は 2 度使わない。見つからない役は空のまま (配役で「声を選ぶ」になる)
-export function castOf(sample, voices) {
+// 役 → 声。前にその役で選んだ声 (known)、同梱の声、似た声の順。似た声は、もう使った声を避ける。見つからない役は空のまま (配役で「声を選ぶ」になる)
+export function castOf(sample, voices, known = {}) {
   const used = new Set(), out = {}, free = f => voices.find(v => v.usable && !used.has(v.name) && f(v)), put = (r, v) => { if (v) { out[r] = v.name; used.add(v.name); } };
   const rs = Object.entries(sample.cast);
-  for (const [r, [name]] of rs) put(r, name && free(v => v.name === name));
-  for (const [r, [, want]] of rs) if (!out[r]) put(r, free(v => want.test(v.about) && !/^(noa|man|preset_.*)$/.test(v.name)) || free(() => true));
+  const named = n => n && voices.find(v => v.usable && v.name === n);
+  for (const [r, [name]] of rs) put(r, named(known[r]) || named(name));
+  for (const [r, [, want]] of rs) if (!out[r]) put(r, free(v => want.test(v.about) && !/^(noa|man_soft|preset_.*)$/.test(v.name)) || free(() => true));
   return out;
 }

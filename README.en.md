@@ -387,7 +387,7 @@ After it's tray-resident:
 - **Right-click the tray icon** → a menu for read-aloud settings, voice selection, model offloading, and more
 - **If read-aloud fails to start** → the tray shows a notification, and the cause is written to `logs\daemon.log` (v2.0.1+)
 
-Specify the daemon's voice with `--voice <name>` (default is `noa`). The bundled voices are `noa`, `man`, `preset_cool` and `preset_soft`; you create other voices yourself from the Web UI.
+Specify the daemon's voice with `--voice <name>` (default is `noa`). The bundled voices are `noa`, `man`, `man_soft`, `preset_cool` and `preset_soft`; you create other voices yourself from the Web UI.
 
 ```bash
 python noa_tts_daemon.py --voice noa
@@ -572,14 +572,14 @@ The voice in use, speech speed, auto read-aloud and voice clean-up are in ⚙️
 
 Place each voice's `config.json` (type, voice description, seed, reference audio, speech speed, etc.) and its reference audio under `voices/<name>/`. You can create and edit them from the Web UI (`run.bat`).
 
-> ⚠️ **About the bundled voices**: The voices bundled in this repository are `noa`, `man`, `preset_cool` and `preset_soft` (all self-made). If you redistribute this app with a voice you cloned (using a third party's recording as the reference audio), check the rights yourself.
+> ⚠️ **About the bundled voices**: The voices bundled in this repository are `noa`, `man`, `man_soft`, `preset_cool` and `preset_soft` (all self-made). If you redistribute this app with a voice you cloned (using a third party's recording as the reference audio), check the rights yourself.
 
 ### Deleting voices and the trash 🗑
 
 Deleting a voice does **not** erase it immediately. It is moved to the `voices_trash/` folder (in the project root) and kept for **30 days**, after which it is deleted automatically. Within 30 days you can restore it.
 
 - **Where**: open "⚙️ Settings" (読み上げ設定) from the tray and expand **"Voice cleanup" (ボイスの整理)**. Delete with 🗑 in the list (with a filter box); restore with "↩ Restore" on the "Trash" tab. The "Delete this voice" button in Voice Studio uses the same trash.
-- **Voices that cannot be deleted**: the bundled voices (`noa`, `man`, `preset_cool`, `preset_soft`) and **the voice currently in use for reading aloud**. They are shown greyed out with the reason.
+- **Voices that cannot be deleted**: the bundled voices (`noa`, `man`, `man_soft`, `preset_cool`, `preset_soft`) and **the voice currently in use for reading aloud**. They are shown greyed out with the reason.
 - **Restoring**: if a voice with the same name already exists, it is restored as "`name_復元`" (restored).
 - **When it is erased for good**: items older than 30 days are deleted automatically when the tray starts and whenever you delete a voice.
 - ⚠️ `voices_trash/` lives inside the project folder. Re-installing the folder or running `git clean` also erases the trash.

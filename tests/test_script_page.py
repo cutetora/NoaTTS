@@ -159,7 +159,7 @@ labels = {t["label"] for g in json.loads((script_page.server.WEB / "palette.json
 unknown = {w for body in re.findall(r"src: `(.*?)`", src, re.S) for w in re.findall(r"（(.*?)）", body)} - labels
 root = script_page.server.WEB.parents[1]
 bundled = set(re.findall(r"= \['(\w+)', /", src))
-check("見本の声は全部同梱で、消せない", bundled == voice_trash.BUNDLED_VOICES and all((root / "voices" / v / "config.default.json").is_file() and (root / "voices" / v / "sample.wav").is_file() for v in bundled), bundled)
+check("見本の声は全部同梱で、消せない", bundled and bundled <= voice_trash.BUNDLED_VOICES and all((root / "voices" / v / "config.default.json").is_file() and (root / "voices" / v / "sample.wav").is_file() for v in bundled), bundled)
 check("人数ごとの見本は 1〜4 人で、話し方は全部ボタンにある", re.findall(r"n: (\d)", src) == list("1234") and not unknown, unknown)
 
 e = post("export", {"title": "../灯台:夜", "files": [{"file": "a/b", "take": r["id"]}], "table": [["ID"], [1]]}).json()

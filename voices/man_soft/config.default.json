@@ -1,0 +1,18 @@
+{
+  "name": "man_soft",
+  "voice_type": "clone",
+  "language": "Japanese",
+  "attribute": "",
+  "speaker": "",
+  "voice_description": "低めの声で甘い感じの青年、礼儀正しく丁寧な話し方",
+  "seed": 1516660019,
+  "ref_audio_path": "ref_audio.wav",
+  "ref_text": "こんにちは。今日はいい天気ですね。少し歩いて、おいしいものを食べに行きませんか？",
+  "clone_temperature": -1.0,
+  "clone_prompt_path": "",
+  "default_caption": "",
+  "speed": 1.0,
+  "max_pause_sec": 0.0,
+  "sample_audio_path": "sample.wav",
+  "last_used_at": ""
+}
