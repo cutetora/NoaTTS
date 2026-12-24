@@ -449,7 +449,7 @@ function sure(title, yes, go) {
 }
 const clearAll = () => sure('台本をクリアする', 'クリアする', () => load([], '新しい台本'));
 const sampleTitle = s => `見本（${s.n} 人）${s.name}`;
-const loadSample = s => sure(`${s.n} 人の見本を入れる`, '見本を入れる', () => { load(parseText(s.src), sampleTitle(s), castOf(s, VOICES)); toast(S.cast.every(r => r.voice) ? '見本を入れた。声は「配役」で替えられるよ' : '見本を入れた。「配役」で、足りない声を選んでね'); });
+const loadSample = s => sure(`${s.n} 人の見本を入れる`, '見本を入れる', () => { load(parseText(s.src), sampleTitle(s), castOf(s, VOICES, S.known)); toast(S.cast.every(r => r.voice) ? '見本を入れた。声は「配役」で替えられるよ' : '見本を入れた。「配役」で、足りない声を選んでね'); });
 
 const EX = `リコ（不安そうに）「ごめんください……だれか、いませんか？」
 灯台守「こんな晩に客とはな。」
@@ -467,7 +467,7 @@ function pasteDlg() {
     $('#pn').textContent = r.length ? `${r.length} 行・${cs.length} 役` : ''; $('#ok').disabled = !r.length;
   };
   src.oninput = up; src.focus(); let ex = null; $('.exs').onclick = e => { const b = e.target.closest('[data-ex]'); if (b) { ex = SAMPLES[b.dataset.ex]; src.value = ex.src; up(); src.focus(); } }; $('#blank').onclick = () => { load([], '新しい台本'); $('#dlg').close(); };
-  $('#ok').onclick = () => { load(parseText(src.value), ex?.src === src.value ? sampleTitle(ex) : '貼り付けた台本', ex ? castOf(ex, VOICES) : {}); $('#dlg').close(); };
+  $('#ok').onclick = () => { load(parseText(src.value), ex?.src === src.value ? sampleTitle(ex) : '貼り付けた台本', ex ? castOf(ex, VOICES, S.known) : {}); $('#dlg').close(); };
 }
 async function exportAll() {
   const ls = S.lines.filter(takeOf); if (!ls.length) return toast('まだ音声がないよ');

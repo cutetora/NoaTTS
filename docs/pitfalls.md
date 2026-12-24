@@ -16,7 +16,7 @@
   `_active_voice.txt` は「ファイルが無い」時だけ無視し、読めない理由が別なら拒否する。
 - **削除の対象はフォルダ名の完全一致で探す。** 名前の前後の空白は削らず拒否する（`strip` すると `" 花子"` が `"花子"` を指す）。
   大文字小文字の無視は、読み上げ中の照合と、復元時の同名チェックだけに使う。移動元がリンクのものは入れない（戻せず消えもしなくなるため）。
-- **同梱判定は「名前が `BUNDLED_VOICES`（noa / man / preset_cool / preset_soft）」または「`config.default.json` を持つ」の和集合。** 後者はフォルダごと複製したものも消せなくなる（消せない側に倒している）。
+- **同梱判定は「名前が `BUNDLED_VOICES`（noa / man / man_soft / preset_cool / preset_soft）」または「`config.default.json` を持つ」の和集合。** 後者はフォルダごと複製したものも消せなくなる（消せない側に倒している）。
 - **削除は daemon の HTTP を使わず、設定ウィンドウ（pywebview の Python 側）が直接ファイルを動かす。**
   daemon の HTTP は `Access-Control-Allow-Origin: *` なので、削除用のエンドポイントを足すと外部ページから叩かれる。
   js_api の引数は名前/項目名の文字列だけ。`voice_trash` 側で形式・親ディレクトリ・リンクを検証する。

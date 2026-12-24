@@ -74,6 +74,7 @@ _tray_err.log
 voices/*
 !voices/noa/
 !voices/man/
+!voices/man_soft/
 !voices/preset_cool/
 !voices/preset_soft/
 
