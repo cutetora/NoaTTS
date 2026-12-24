@@ -20,6 +20,7 @@ button *{pointer-events:none}
 .top{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 .top img{margin:-3px 0}
 #noa-home{flex:none;border-radius:50%;transition:opacity .2s,scale .15s}#noa-home:hover{scale:1.12}#noa-home.out{opacity:.35}
+.back{flex:none;height:34px;padding:0 12px 0 10px;border:1px solid var(--edge);border-radius:8px;color:var(--ink);white-space:nowrap}.back:hover{background:var(--hover)}
 .title{font-size:18px;font-weight:600;border:0;background:none;padding:4px 8px;margin-left:-4px;border-radius:7px;field-sizing:content;min-width:5em;max-width:34vw}
 .title:hover{background:var(--raise)}
 .count{color:var(--muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -230,6 +231,7 @@ dialog h2{font-size:18px;margin-bottom:4px}dialog>p{color:var(--muted);margin-bo
 .two div{overflow:auto;border-radius:10px;background:var(--bg);padding:8px 12px}
 .pv{display:grid;grid-template-columns:7em minmax(0,1fr);gap:8px;padding:4px 0;font-family:var(--say)}
 .pv b{color:var(--c);font:600 14px/1.9 var(--ui);overflow:hidden;text-overflow:ellipsis}
+.where{padding:9px 12px;border-radius:8px;background:var(--bg);color:var(--ink)!important;font:13px/1.6 ui-monospace,Consolas,monospace;word-break:break-all;user-select:all}
 .foot{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;align-items:center}
 .foot p{flex:1;color:var(--muted)}
 .foot .make{height:38px}
@@ -238,6 +240,10 @@ dialog h2{font-size:18px;margin-bottom:4px}dialog>p{color:var(--muted);margin-bo
 kbd{font:13px var(--ui);color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:112px;translate:-50% 12px;background:var(--toast);border:1px solid var(--edge2);border-radius:10px;padding:9px 16px;opacity:0;pointer-events:none;transition:.18s;max-width:calc(100vw - 32px)}
 .toast.show{opacity:1;translate:-50% 0}
+/* 上の帯は 1072px より狭いと 1 行に入らない。ボタンの列を 2 段目へ折り返す。1220px より狭い時は、戻るボタンの名前も縮める */
+@media(max-width:1072px){.top{flex-wrap:wrap}}
+@media(max-width:1220px){.back span{display:none}}
+@media(max-width:668px){.title{max-width:none;flex:1}.acts{width:100%}}
 @media(max-width:1180px){.count{display:none}.acts{gap:4px}.acts button{padding:0 8px}.row{grid-template-columns:22px 18px 5.4em minmax(0,1fr) 32px 118px;--px:11}}
 @media(max-width:940px){body{overflow:auto;height:auto}.work{grid-template-columns:minmax(0,1fr)}.cast{border:0}.cast ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 12px}
   .side{border:0;border-top:1px solid var(--line)}.dock{position:sticky;bottom:0;z-index:2;gap:10px;padding:10px}.acts{overflow:auto}.rows,.sheet .grid{max-height:60vh}.sheet .work{grid-template:auto/minmax(0,1fr)}.sheet .side{grid-area:5/1}}

@@ -259,13 +259,13 @@ def refs(sec, sample, text="文"):
         vcm.get_engine = keep
 
 
-a, s, r, m, e = refs(7.0, tone(2.0))
+a, s, m, e = refs(7.0, tone(2.0))
 check("3 本とも違う seed で作り、使った seed を返す", len(a) == 3 and s == e.seeds and len(set(s)) == 3, s)
 check("無音を削ったサンプルを参照にする", all(1.9 < sec < 2.6 for _, sec in e.refs), e.refs)
 check("一時ファイルを残さない", not any(os.path.exists(p) for p, _ in e.refs))
 check("7 秒なら警告なし", "⚠️" not in m and "7.0秒" in m, m)
-check("短い・長い時は警告", all("⚠️" in refs(sec, tone(2.0))[3] for sec in (2.0, 12.0)))
-a, s, r, m, e = refs(7.0, None)
+check("短い・長い時は警告", all("⚠️" in refs(sec, tone(2.0))[2] for sec in (2.0, 12.0)))
+a, s, m, e = refs(7.0, None)
 check("サンプルが無ければ、作らずに伝える", a == [] and not e.refs and "サンプル生成" in m, m)
 
 print()

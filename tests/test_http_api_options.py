@@ -72,6 +72,22 @@ class FakeWorker:
         self.voice_name = name
         return True
 
+    busy, loaded, cant = [], ["read", "design"], False
+
+    def busy_voices(self):
+        return self.busy
+
+    def loaded_models(self):
+        return list(self.loaded)
+
+    def unload_models(self, everything=False):
+        self.calls.append(("unload", everything))
+        if self.cant:
+            return None
+        done = [k for k in self.loaded if everything or k == "design"]
+        self.loaded = [k for k in self.loaded if k not in done]
+        return done
+
 
 fw = FakeWorker()
 with socket.socket() as s:
@@ -201,6 +217,23 @@ check("存在しない声は 404", st == 404 and r["error"] == "voice not found"
 st, r = call("/voice", "../noa", ctype="text/plain")
 check("パス区切りは 404", st == 404)
 
+print("== /unload ==")
+st, r = call("/unload", "", ctype="text/plain")
+check("本文なしは、ボイスデザイン用だけ外す", st == 200 and r["unloaded"] == ["design"] and r["loaded"] == ["read"] and fw.calls[-1] == ("unload", False), f"{st} {r}")
+st, r = call("/unload", {"all": True})
+check('{"all": true} で読み上げ用も外す', st == 200 and r["unloaded"] == ["read"] and r["loaded"] == [] and fw.calls[-1] == ("unload", True), f"{st} {r}")
+st, r = call("/unload", {"all": True})
+check("外すものが無くても 200 (空の一覧)", st == 200 and r["unloaded"] == [], f"{st} {r}")
+fw.busy, n = ["sara"], len(fw.calls)
+st, r = call("/unload", {})
+check("一時ロードした声で生成中は 409 で、外しに行かない", st == 409 and r["error"] == "busy" and len(fw.calls) == n, f"{st} {r}")
+fw.busy, fw.cant = [], True
+st, r = call("/unload", {})
+check("生成の最中で外せなかった時も 409", st == 409 and r["error"] == "busy", f"{st} {r}")
+fw.cant = False
+st, r = call("/unload", "{", ctype="text/plain")
+check("壊れた JSON は 400", st == 400, f"{st} {r}")
+
 runtime._stop_event.set()
 
 # ── 本物の TTSWorker (合成だけ差し替え) ──
@@ -288,6 +321,42 @@ w._gen_core = _core
 
 wav, sr = w.synthesize_wav("こんにちは。ありがとう。", caption="", speed=2.0, cache=False)
 check("synthesize_wav も caption/speed を引数で受ける", len(wav) > 0 and gen_calls[-1][1] == "" and gen_calls[-1][2] == 2.0, str(gen_calls[-2:]))
+
+# モデルを外す (設定の画面の「VRAM を空ける」)
+print("== TTSWorker: モデルを外す ==")
+
+
+class Eng:
+    """IrodoriV5Engine の代役。載っているかだけ持つ"""
+    def __init__(self):
+        self.on, self.asked_locked = True, None
+    loaded_models = property(lambda self: ["irodori_v5"] if self.on else [])
+
+    def unload(self, *a):
+        self.on = False
+
+    def supports_voice_caption(self):
+        self.on, self.asked_locked = True, w._model_lock.locked()   # 本物は、ここで読み込み直す
+        return False
+
+
+w._model_lock, w._design_lock = threading.Lock(), threading.Lock()
+w._eng, w._design_eng, w._design_used, w._design_reaper = Eng(), Eng(), 0.0, object()
+design = w._design_eng
+check("載っているものを答える", w.loaded_models() == ["read", "design"])
+check("ふつうはボイスデザイン用だけ外す", w.unload_models() == ["design"] and not design.on and w._eng.on and w.loaded_models() == ["read"])
+check("外すものが無ければ空", w.unload_models() == [])
+check("everything で読み上げ用も外す", w.unload_models(True) == ["read"] and w.loaded_models() == [])
+w._design_eng = Eng()
+check("両方載っていれば両方", w.unload_models(True) == [] + ["design"] and w._design_eng is None)
+w._eng.on, w._design_eng = True, Eng()
+with w._model_lock:
+    t0 = time.time()
+    got = w.unload_models(True)
+check("生成の最中 (ロック中) は待たずに None を返し、何も外さない", got is None and time.time() - t0 < 3 and w.loaded_models() == ["read", "design"], f"{got} {time.time() - t0:.1f}s")
+w._eng.on = False
+eng = w._get_design_engine()
+check("読み上げ用を外した後のデザインは、ロックの中で読み込み直す", w._eng.asked_locked is True and w._eng.on and eng is w._design_eng)
 
 print()
 print("ALL PASS" if FAIL == 0 else f"{FAIL} FAILED")

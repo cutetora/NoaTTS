@@ -69,6 +69,7 @@ for v in ("noa", "man"):
 os.environ.update(NOATTS_HTTP_PORT=str(srv.server_port), NOATTS_VOICES_DIR=str(VOICES), PYTHONUTF8="1")
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
+import gradio as gr  # noqa: E402
 import pandas as pd  # noqa: E402
 import app as studio  # noqa: E402
 from config import AppConfig  # noqa: E402
@@ -91,7 +92,7 @@ def texts(x):
         yield x
     elif isinstance(x, dict):
         yield from (v for k, v in x.items() if k in ("value", "label") and isinstance(v, str) and not os.path.isabs(v))
-    elif isinstance(x, (list, tuple)) and len(x) < 40:
+    elif isinstance(x, (list, tuple)) and len(x) < 80:
         for y in x:
             yield from texts(y)
 
@@ -124,19 +125,40 @@ print("== ボイスデザイン ==")
 r = go("説明が空でも、記入例の声で作る", "_gen_design", "Japanese", "", TEXT, 1, want="記入例")
 ok("  記入例の文を欄に入れて返す", r and "高めの声" in str(r), r and r[2:5])
 r = go("テスト文が空なら、いつもの文で作る", "_gen_design", "Japanese", "低い声の男性", "  ", 1, want="生成完了")
-ok("  実際に読んだ文を覚えておく", r and r[4].get("text") == TEXT, r and r[4])
+ok("  実際に読んだ文を覚えておく", r and r[3].get("text") == TEXT, r and r[3])
 meta = {"text": TEXT, "lang": "Japanese", "desc": "低い声の男性"}
 go("数の欄が空", "_gen_design", "Japanese", "低い声の男性", TEXT, None, want="生成完了")
-go("サンプルを作る前に保存", "_save_design", 1, "花子", [], [], "Japanese", {}, "", want="先に")
-go("名前が空のまま保存", "_save_design", 1, "", [wav1], [5], "Japanese", meta, "", want="名")
-go("使えない文字の名前で保存", "_save_design", 1, "花/子?", [wav1], [5], "Japanese", meta, "", want="使えない文字")
-go("空白だけの名前で保存", "_save_design", 1, "   ", [wav1], [5], "Japanese", meta, "", want="名")
-go("番号の欄が空のまま保存", "_save_design", None, "花子", [wav1], [5], "Japanese", meta, "", want="保存しました")
-ok("  作った時の説明がカードに入る", json.loads((VOICES / "花子/config.json").read_text(encoding="utf-8"))["voice_description"] == "低い声の男性"
-   if (VOICES / "花子/config.json").exists() else False)
-go("クローンカード: 名前なし", "_save_design_clone", 1, "", False, [wav1], [5], meta, "", "", "サンプルのまま", {})
-go("クローンカード: お手本を作る前に選んだ", "_save_design_clone", 1, "x", False, [wav1], [5], meta, "", "", "お手本 1", {})
-go("番号の表示: 空欄", "_show_save_seed", None, [5])
+SAVE = lambda name, audios=(wav1,), pick=0, over=False, ref="サンプルのまま", takes=None, take=-1: (
+    pick, name, "", over, list(audios), [5], meta, ref, {}, takes, take)
+go("サンプルを作る前に保存", "_save_design", *SAVE("花子", ()), want="先に")
+go("名前が空のまま保存", "_save_design", *SAVE(""), want="名前を入れて")
+go("使えない文字の名前で保存", "_save_design", *SAVE("花/子?"), want="使えない文字")
+go("空白だけの名前で保存", "_save_design", *SAVE("   "), want="名前を入れて")
+go("選んだ番号が空のまま保存", "_save_design", *SAVE("花子", pick=None), want="保存しました")
+card = json.loads((VOICES / "花子/config.json").read_text(encoding="utf-8")) if (VOICES / "花子/config.json").exists() else {}
+ok("  音声をお手本にするカードになり、作った時の説明が入る",
+   card.get("voice_type") == "clone" and card.get("voice_description") == "低い声の男性" and (VOICES / "花子/ref_audio.wav").is_file(), card)
+r = go("同じ名前は、チェックするまで保存しない", "_save_design", *SAVE("花子"), want="もうあります")
+ok("  上書きのチェックを出す", r and r[1].get("visible") is True and r[1].get("value") is False, r and r[1])
+go("大文字と小文字だけが違う名前も止める", "_save_design", *SAVE("NOA"), want="もうあります")
+r = go("チェックすると上書きする", "_save_design", *SAVE("花子", over=True), want="上書きしました")
+ok("  チェックは隠して外し、保存した名前を覚える", r and r[1].get("visible") is False and r[1].get("value") is False and r[2] == "花子", r and r[1:3])
+go("お手本を作る前に、お手本を選んだ", "_save_design", *SAVE("x", ref="お手本 1"), want="お手本がまだ")
+go("お手本を作る: サンプルなし", "_make_refs", 0, "", [], {}, [], want="サンプル生成")
+go("言い方を読ませる: サンプルなし", "_make_takes", 0, "サンプルのまま", "", [], [], {}, {}, want="サンプル生成")
+ok("サンプルを選ぶ: 作る前", F["pick_sample"]([], [], 0, {}, "サンプルのまま", {}, -1)[-1].startswith("*"))
+seed_of = lambda n: json.loads((VOICES / n / "config.json").read_text(encoding="utf-8")).get("seed")
+r = go("言い方を読ませる", "_make_takes", 0, "サンプルのまま", "", [wav1], [5], meta, {}, want="通り読みました")
+takes = r[0] if r and isinstance(r[0], dict) else {}
+ok("  5 本できて、1 本めが選ばれる", len(takes.get("seeds") or []) == 5 and r[1] == 0 and "言い方 1" in r[-1], r and r[-1])
+go("選んだ言い方で保存", "_save_design", *SAVE("言い方", takes=takes, take=2), want="保存しました")
+ok("  カードの seed は、選んだ言い方のもの", takes and seed_of("言い方") == takes["seeds"][2], takes.get("seeds"))
+go("お手本を変えた後の、前の言い方で保存", "_save_design", *SAVE("言い方2", takes={**takes, "of": [0, "お手本 1"]}, take=2), want="保存しました")
+ok("  前の言い方は使わず、サンプルの seed になる", seed_of("言い方2") == 5, seed_of("言い方2"))
+r = F["pick_sample_1"]([wav1, wav1], [5, 6], 0, {"audios": [wav1], "seeds": [7]}, "お手本 1", takes, 2)
+ok("別のサンプルを選ぶと、お手本と言い方を空にする", r[:5] == [1, {}, "サンプルのまま", {}, -1] and "サンプル 2" in r[-1], r[:5])
+r = F["pick_ref"]([wav1], [5], 0, {}, "サンプルのまま", takes, 2)
+ok("同じお手本を選び直しても、言い方は残る", r[0] == gr.skip() and "言い方 3" in r[-1], r[-1])
 
 print("== ボイスクローン ==")
 go("参照音声なし", "_gen_clone", None, "", "Japanese", TEXT, 1.0, 0.0, want="参照音声")
@@ -152,6 +174,10 @@ go("使えない名前で保存", "_save_clone", "..", [wav1], REF, "", "Japanes
 go("お手本を消してから保存", "_save_clone", "太郎", [wav1], None, "", "Japanese", 1.0, 0.0, want="参照音声")
 ok("  お手本の無いカードを作らない", not (VOICES / "太郎").exists())
 go("話速の欄が空のまま保存", "_save_clone", "太郎", [wav1], REF, "", "Japanese", None, None, want="保存しました")
+r = go("同じ名前は、チェックするまで保存しない", "_save_clone", "太郎", [wav1], REF, "", "Japanese", 1.0, 0.0, want="もうあります")
+ok("  上書きのチェックを出す", r and r[1].get("visible") is True, r and r[1])
+r = go("チェックすると上書きする", "_save_clone", "太郎", [wav1], REF, "", "Japanese", 1.0, 0.0, True, want="保存しました")
+ok("  保存した名前を覚える", r and r[2] == "太郎", r and r[2])
 go("BGM除去: 音声なし", "_remove_bgm", None, want="音声")
 go("BGM除去: 壊れた音声", "_remove_bgm", str(broken), want="読めません")
 
@@ -231,7 +257,9 @@ srv.shutdown()
 srv.server_close()
 for n, fn, a in (("デザイン", "_gen_design", ("Japanese", "低い声", TEXT, 1)), ("クローン", "_gen_clone", (REF, "", "Japanese", TEXT, 1.0, 0.0)),
                  ("試聴", "_tune_test", ("noa", 0.3, 42, 1.0, 0.0, TEXT, ""))):
-    go(n, fn, *a, want="トレイの NoaTTS を起動")
+    r = go(n, fn, *a, want="トレイの NoaTTS を起動")
+    if n == "デザイン":
+        ok("  作れなかった時は、前のサンプルを消さない", r and r[0] == gr.skip() and r[1] == gr.skip(), r and r[:2])
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("ALL PASS" if not ng else f"{ng} FAILED")

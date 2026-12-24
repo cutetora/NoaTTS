@@ -1,5 +1,7 @@
 import json
 import os
+import subprocess
+import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
@@ -7,6 +9,14 @@ BASE_DIR = Path(__file__).parent
 # 設定・読み辞書は conf/ に集約 (フォルダ名は config.py との衝突を避け conf)
 CONF_DIR = BASE_DIR / "conf"
 CONFIG_PATH = CONF_DIR / "settings.json"
+
+
+def open_folder(path) -> None:
+    """フォルダを、OS のファイル画面 (Windows ならエクスプローラー) で開く。"""
+    if hasattr(os, "startfile"):
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
 
 
 @dataclass

@@ -81,54 +81,59 @@ https://github.com/user-attachments/assets/a0c556e4-ef7d-4d99-a997-6905e4ffd74f
 > Voices you create are saved as "voice cards" and can be switched anytime.
 > (See the [License](#license) for notes on commercial use and cloning.)
 >
-> 🛠 Features that help you create: even if the reference audio has BGM, **BGM removal (Demucs)** extracts the vocals / before saving, you can pick a good voice via a **5-seed comparison** and **audition it with joy/anger/sorrow/fun** to check how the emotion rides.
+> 🛠 Features that help you create: even if the reference audio has BGM, **BGM removal (Demucs)** extracts the vocals / for a saved voice, you can pick a delivery via a **5-seed search** and **audition it with joy/anger/sorrow/fun** to check how the emotion rides.
 
 ![Voice Studio](assets/screenshots/voice-studio.png)
 
-> Tune seed / speed and preview before saving.
+> Tune a saved voice (speed, delivery and more) and preview it under 保存した声を調整 (Adjust a saved voice).
 > ![Voice tuning](assets/screenshots/voice-tuning.png)
 
 <a id="design-to-clone"></a>
 
-### Designed voice → clone card in one click (v1.4.0+)
+### Save a designed voice to fix it
 
 Voice Design builds a voice from a text description, but **the voice drifts a little every time you generate**.
-Turn a sample you like into a **clone card with one click** and it stays fixed, giving you a voice card that does not waver on any line.
+Pick a sample you like and save it: the card uses that audio as its reference, so the voice does not waver on any line.
 
 ```mermaid
 flowchart LR
   A["1. Write the voice description<br/>(Voice Design)"] --> B["2. Generate 5 samples<br/>(different seeds)"]
-  B --> C["3. Pick the closest one"]
-  C --> D["4. Save as clone card"]
+  B --> C["3. Pick it with この声にする"]
+  C --> F["4. Pick a delivery (seed)"]
+  F --> D["5. この声を保存 (Save this voice)"]
   D --> E["Done: a card with a fixed voice"]
 ```
 
-**How** (Voice Studio → "A. Voice Design" tab. The app's screen is in Japanese; the original labels are shown in parentheses)
+**How** (Voice Studio → ボイス作成 → 説明から作る（デザイン）, "Create from a description". The app's screen is in Japanese; the original labels are shown in parentheses)
 
 1. Write the voice description. The test sentence can stay short.
 2. Set the number of samples to **5** and press the generate button (サンプル生成). Listen to the samples (each with a different `seed=…`) and pick the one closest to what you imagined. Rough-sounding voices are regenerated automatically (up to 3 times per sample); if one stays rough, it is marked "⚠ ザラザラかも" (may sound rough). If every sample is marked, change the wording of the description. The check is automatic and can miss some.
-3. Choose it with "sample number to save" (保存サンプル番号).
-4. Press **"Make a reference for cloning" (クローン用のお手本を作る)**. Three references appear on the right, each reading a sentence of about 7 seconds in that voice. Listen and choose one under カードのお手本にする音声. If the sample is already 3 seconds or longer, you can skip this and keep サンプルのまま (use the sample as is).
-5. Name the card in "clone card name" (クローンカード名; empty = "<name>_clone") and press **"Save as clone card" (クローンカードとして保存)**.
+3. Press **"Use this voice" (この声にする)** next to that sample.
+4. Under ② お手本にする音声を決める (choose the reference audio), decide what the card imitates. If the sample is 3–10 seconds, keep サンプルのまま (use the sample as is). If it is short, press **"Remake the reference" (お手本を作り直す)**: three references are made, each reading a sentence of about 7 seconds in that voice. Listen and choose one with これにする (use this).
+5. Under ③ 言い方を選ぶ（seed） (pick a delivery), press **"Read it 5 ways" (5 通り読ませる)**. The voice reads the sentence five times with different seeds, the same way the saved card will read. Choose the delivery you like with これにする. If you skip this, the card keeps the seed the reference was made with.
+6. Enter a name (名前) and press **"Save this voice" (この声を保存)**. Then 保存した声を調整する (adjust the saved voice) opens the tuning tab with that voice selected.
 
-**What is carried over automatically**
+**What goes into the card**
 
-| Made in Voice Design | In the clone card |
+| What you made | In the card |
 |---|---|
 | Audio of the chosen reference (or sample) | Reference audio (leading/trailing silence is trimmed) |
 | The sentence used to make it | Transcript of the reference audio |
-| The seed used to make it | The card's seed |
+| The seed of the delivery you picked (or, if you skipped that, the seed the reference was made with) | The card's seed |
+| The voice description | The card's description (shown in the script page's voice list when ひとこと説明 is empty) |
 
 v5 uses the reference audio as is, so the card is ready for read-aloud right after saving.
 
 **Notes**
 - Aim for a reference of **3–10 seconds**. Outside that range you get a warning (the card is still saved). Change the length of the reference sentence (お手本の文) and make it again.
+- A delivery you heard under 5 通り読ませる is exactly what the saved card produces for the same sentence. A seed fixes the delivery of one sentence; other sentences are delivered differently.
 - The reference imitates the sample, so its voice differs slightly from the original sample.
 - Once you have settled on a voice, do not lengthen the test sentence and regenerate from the description: even with the same seed it can become a different voice. Make a reference instead.
-- If a card with the same name exists, it is **not overwritten by default**. Tick "allow overwriting a card of the same name" (同名カードがあれば上書きを許可) to replace it. If saving fails, the original card is restored, and the tick is cleared after every save.
+- If a voice with the same name exists, saving stops and asks. Tick "overwrite the voice of the same name" (同じ名前の声に上書きする) and press again to replace it. If saving fails, the original card is restored, and the tick is cleared after every save.
+- Up to v2.0.1 there were two save buttons, キャラカード保存 and クローンカードとして保存. They are now this single save. Cards made before still work, both kinds.
 - The **reference audio** decides the voice quality. The clone's seed only fixes the intonation jitter, so carrying over the seed does not by itself decide the timbre.
 
-You can also do it by hand: download the sample, put it into "Reference audio" on the Voice Clone tab (ボイスクローン), then "Generate clone" → "Save".
+You can also do it by hand: download the sample, put it into "Reference audio" (参照音声) on the 音声から作る（クローン） tab ("Create from audio"), then "Generate clone" (クローン生成) → "Save this voice" (この声を保存).
 
 ### 🥺 Add emotion
 Just **press a delivery button** such as "crying", "whispering" or "quiet anger" to **change the delivery while the voice stays the same** ([delivery](#emotion-emoji)). Each button inserts a Japanese sentence describing how the voice sounds, so you can also write your own.
@@ -220,16 +225,16 @@ Both read-aloud and Voice Studio generate with [Irodori-TTS](https://github.com/
 | **Narration for videos** | In the "台本" (script) tab of Voice Studio, listen line by line and redo only the lines you don't like |
 | **Placeholder voices for games and audio dramas** | Write a file name for each line in an Excel script and export everything from the [script page](#script) |
 | **Proofread your own writing** | Paste it into "テスト読み上げ" (test read) in the tray's "読み上げ設定" (settings) and listen. Awkward sentences and typos stand out |
-| **Create a voice for an original character** | Get ideas with "🎲 説明を作る" in Voice Design, then [fix the voice as a clone card](#design-to-clone) |
+| **Create a voice for an original character** | Get ideas with "🎲 説明を作る" in Voice Design, then [save it to fix the voice](#design-to-clone) |
 | **Replace the voice of apps that use OpenAI's speech API** | [Point the app at NoaTTS](#http-api) (only for apps that let you change the base URL) |
 
 ### Tips
 
-- **Fix your voice as a clone card.** Voice Design gives a different voice each time. Fix the one you like, and every line uses the same voice.
+- **Save the voice you like to fix it.** A voice made from a description differs each time. Once saved, the card reads from that audio, so every line uses the same voice.
 - **Use a 3-10 second reference with one speaker.** The less music, noise and echo, the closer the result.
 - **Start with the delivery buttons.** Press "囁く" (whisper), "静かな怒り" (quiet anger) and so on, then add your own words only where needed.
 - **Fix misreadings with hiragana or the reading dictionary.** Put names you use often in `conf/reading_dict.json`.
-- **Offload the model before gaming or image generation.** Free the VRAM from the tray and bring the model back when you need it.
+- **Offload the model before gaming or image generation.** Free the VRAM from the tray and bring the model back when you need it. The 設定 (settings) tab of Voice Studio can unload just the models without stopping the read-aloud daemon.
 
 ### What might be possible
 
@@ -252,7 +257,7 @@ If you find a fun use, please tell us in [Issues](https://github.com/cutetora/No
 
 - **TTS engine** — [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 (the fast MF model for read-aloud, the original model for Voice Design)
 - **VRAM-resident daemon** — after the initial load, it reads aloud with no wait (about 3.6GB). Voice Studio uses the same model
-- **Model offloading** — free up VRAM with "💤 モデル退避" (offload model) in the tray. Makes it easy to take turns with heavy apps like image generation or games
+- **Model offloading** — free up VRAM with "💤 モデル退避" (offload model) in the tray. Makes it easy to take turns with heavy apps like image generation or games The 設定 tab unloads only the models while the daemon keeps running (they are loaded again the next time they are needed)
 - **Three input paths** — HTTP API / file watching / Windows named pipe
 
 ---
@@ -418,8 +423,9 @@ While the daemon is running, opening `http://127.0.0.1:7870/` in a browser bring
 | `GET`·`POST` | `/cache` | Query the audio cache / turn it on/off / clear it (`{"action":"clear"}`) |
 | `POST` | `/toggle` | Toggle automatic read-aloud (`tts_auto.flag`) |
 | `GET`  | `/vram` | VRAM usage status (total / NoaTTS / free) |
+| `POST` | `/unload` | Unload models from VRAM. With no body, only the voice-design model; with `{"all":true}`, the read-aloud model too (it is loaded again on the next request). Returns 409 while reading or generating |
 | `POST` | `/quit` | Shuts down the daemon |
-| `GET`  | `/health` | Operating status (JSON with voice, speech speed, each adjustment value, model, etc.) |
+| `GET`  | `/health` | Operating status (JSON with voice, speech speed, each adjustment value, model, the models in VRAM as `loaded`, etc.) |
 | `GET`  | `/voices` | List of loadable voices (names usable for `voice`) |
 
 > 🔧 **Output format**: The WAV returned by `/say_wav` is **24 kHz / mono / 16-bit PCM**. For `/v1/audio/speech`, you can choose `response_format` from `wav` / `mp3` / `flac` / `ogg` / `opus` / `aac` / `pcm` (all 24 kHz · mono-based).
@@ -485,7 +491,7 @@ While the `tts_auto.flag` file exists, changes to the contents of `_tts_say.txt`
 
 ## Delivery
 
-You can change **only the delivery while the voice (reference audio) stays the same**. The 話し方 (delivery) buttons are in "保存済みボイス調整" (saved voice tuning) in Voice Studio and in the tray's "読み上げ設定" (read-aloud settings). Press one to insert a Japanese sentence describing the voice; press it again to remove it.
+You can change **only the delivery while the voice (reference audio) stays the same**. The 話し方 (delivery) buttons are in "保存した声を調整" (adjust a saved voice) in Voice Studio and in the tray's "読み上げ設定" (read-aloud settings). Press one to insert a Japanese sentence describing the voice; press it again to remove it.
 
 - When you write your own, describe pitch, speed and breath rather than just naming an emotion. 「怒りを押し殺した低い声で、ゆっくり凄むように話している。」 works far better than 「怒って」.
 - Laughter and surprise do not come through very clearly in v5.
@@ -511,13 +517,13 @@ When text sent to `/say` and similar endpoints contains the emojis below, NoaTTS
 
 ## Script page
 
-Open it from the "台本" (script) tab of Voice Studio. Load a script, choose a voice for each role, and generate all the audio files (for videos, games, etc.).
+Open it from the "台本" (script) tab of Voice Studio. Load a script, choose a voice for each role, and generate all the audio files (for videos, games, etc.). ← Voice Studio へ戻る at the top left takes you back to the voice screens.
 
 1. **Add a script** — paste lines such as `ノア「やっほー」` or `ノア：やっほー` with 貼り付けて作る, or open a CSV / Excel file with ファイルを開く. 見本 loads a ready-made sample
 2. **Choose voices** — pick a voice for each role under 配役 on the left. Role and voice pairs are remembered, so the same role name gets the same voice in your next script
 3. **Set the delivery** — select a line and press the buttons on the right. You can also change the delivery partway through a line
 4. **Generate** — the button at the bottom right makes all the remaining lines. For a line you don't like, use 録り直す (retake) or 3 本作って選ぶ (make 3 and choose). Earlier takes are kept, so you can go back at any time
-5. **Export** — 書き出す writes one WAV per line and `台本.csv` to `output/<script name>/`. You can open that CSV again later
+5. **Export** — 書き出す writes one WAV per line and `台本.csv` to `output/<script name>/`. You can open that CSV again later. A small window then shows where the files went, and フォルダを開く opens that folder. To open it later, use the folder button to the right of 書き出す
 
 The script is saved automatically, but only one script is kept. Export it before opening another.
 
@@ -545,6 +551,22 @@ Turn on 聞き取りチェック at the bottom right before generating, and each
 - The first use downloads about 1.6 GB. It uses about 2.2 GB more VRAM while running. After 3 minutes without use, all but about 0.5 GB is freed (the rest when you close Voice Studio)
 
 ---
+
+## Settings tab
+
+What you can change in the 設定 (settings) tab of Voice Studio.
+
+| Section | What it does |
+|---|---|
+| グラボのメモリ（VRAM）を空ける (free GPU memory) | Shows which models are loaded and unloads them on the spot. ボイス作成・台本の分を外す unloads the voice-design model and the Whisper model used by the listening check; 読み上げ用も外す（全部） also unloads the read-aloud model. You can also set how many seconds an unused model stays loaded |
+| 読み上げの調整 (read-aloud tuning) | The gap between sentences, the padding at the end, the cap on pauses inside a sentence, the length up to which text is read in one go, the early cut of a long opening, and reuse of audio for identical text. These apply only when an AI or another app asks NoaTTS to read (the same values as `/gap` etc. in the HTTP API) |
+| フォルダを開く (open folders) | Voice cards (`voices`), exported audio (`output`), script data (`script_data`) |
+| マスコット (ノア) | Whether Noa is shown |
+| モデル管理 (models) | List, download and switch the read-aloud model |
+
+The voice in use, speech speed, auto read-aloud and voice clean-up are in ⚙️ 読み上げ設定 (read-aloud settings) in the tray.
+
+> An unloaded model is loaded again automatically the next time something is read or generated (that one request waits about 10 seconds, depending on the PC). 💤 モデル退避 in the tray stops the whole read-aloud daemon, so use it when you want all the VRAM back; unloading from the 設定 tab leaves the CUDA base allocation (a few hundred MB).
 
 ## Voice cards
 

@@ -1,8 +1,8 @@
 """
 NoaTTS Voice Studio (Irodori-TTS v5。生成は読み上げ daemon に頼む)
-- Tab1: Voice Creation (VoiceDesign / VoiceClone)
+- Tab1: Voice Creation (説明から作る / 音声から作る / 保存した声を調整)
 - Tab2: Script Page (/script/, script_page/)
-- Tab3: Settings
+- Tab3: Settings (メモリ・読み上げの調整・フォルダは ui/settings_tab.py)
 """
 
 import os
@@ -35,9 +35,8 @@ from engine.engine_control import (
     _wait_for_preload,
 )
 
-from ui.ui_voice_create import (
-    build_design_tab, build_clone_tab, build_tuning_panel,
-)
+from ui.ui_voice_create import build_create_tabs
+from ui import settings_tab
 
 # ════════════════════════════════════════════
 # Tab 3: Settings
@@ -115,6 +114,7 @@ def build_ui():
         gr.HTML(_mascot_head_html() + _WIDE_CSS, elem_id="noa-css")
         with gr.Row(elem_id="topbar"):
             gr.HTML(look.BRAND, elem_id="top-brand")
+            gr.HTML(look.NOA_HOME, elem_id="top-noa")
             top_state = gr.HTML(_top_state, elem_id="top-state")
             gr.HTML(look.SWITCH, elem_id="top-look")
         with gr.Accordion("進捗モニター（これまでの記録）", open=False, elem_id="top-log"):
@@ -127,10 +127,7 @@ def build_ui():
         # Tab 1: Voice Creation
         # ──────────────────────────────────
         with gr.Tab("ボイス作成", elem_id="tut-tab-create"):
-            with gr.Tabs():
-                build_design_tab()
-                build_clone_tab()
-                build_tuning_panel()
+            build_create_tabs()
 
         # ──────────────────────────────────
         # 台本ページ (/script/)。開くとそのまま移る
@@ -162,11 +159,14 @@ def build_ui():
         # ──────────────────────────────────
         # Tab 4: Settings
         # ──────────────────────────────────
-        with gr.Tab("設定"):
+        with gr.Tab("設定") as set_tab:
+            read_settings, settings_out = settings_tab.build()
+            set_tab.select(read_settings, outputs=settings_out, show_progress="hidden")
+
             gr.Markdown("### マスコット (ノア)")
             set_noa_visible = gr.Checkbox(
                 value=True, label="ノアを表示する", interactive=True,
-                info="右上のマスコット(ノア)の表示/非表示。消えてしまったノアもここで復活します。",
+                info="マスコット(ノア)と、上の帯の小さな顔の表示/非表示。消えてしまったノアもここで復活します。",
                 elem_id="set-noa-visible",
             )
 

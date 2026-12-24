@@ -474,7 +474,14 @@ async function exportAll() {
   // 同じ名前の行があると、書き出しで片方が消える。2 つ目からは番号を足す
   const name = new Map(), used = new Set(); S.lines.forEach((l, i) => { const b = nameOf(l, i); let f = b, n = 2; while (used.has(safeName(f))) f = `${b}_${n++}`; used.add(safeName(f)); name.set(l, f); });
   const table = [['ID', 'キャラ(性格)', 'ファイル名', 'セリフ', 'セリフ仮名', '感情', 'Qwen3TTSシステムプロンプト', 'おすすめ'], ...S.lines.map((l, i) => [i + 1, l.char, name.get(l), l.text, l.kana, '', eff(l).map(label).join('、'), l.star ? '★' : ''])];
-  try { const r = await api('/api/export', { title: S.title, files: ls.map(l => ({ file: name.get(l), take: takeOf(l).id })), table }); const rest = S.lines.length - ls.length; toast(`${r.n} 本と台本.csv を書き出した → ${r.dir}${rest ? `（まだの ${rest} 行は入っていない）` : ''}`); } catch (e) { toast(e.message); }
+  try { const r = await api('/api/export', { title: S.title, files: ls.map(l => ({ file: name.get(l), take: takeOf(l).id })), table }); const rest = S.lines.length - ls.length;
+    // 場所は長くて、消える知らせでは見逃す。閉じるまで残る小窓で見せる
+    dlg(`<h2>書き出した</h2><p>音声 ${r.n} 本と 台本.csv を、このフォルダに入れた。${rest ? `まだ作っていない ${rest} 行は入っていない。` : ''}</p><p class="where">${esc(r.dir)}</p><div class="foot"><p></p><button class="pill" data-close>閉じる</button><button class="make" id="yes">フォルダを開く</button></div>`);
+    $('#yes').onclick = () => { $('#dlg').close(); openFolder(); }; $('#yes').focus();
+  } catch (e) { toast(e.message); }
+}
+async function openFolder() {
+  try { const r = await api('/api/open', { title: S.title }); toast(r.exported ? `フォルダを開いた → ${r.dir}` : `この台本はまだ書き出していないので、書き出し先のフォルダを開いた → ${r.dir}`); } catch (e) { toast(e.message); }
 }
 
 /* ── 小さな窓 ── */
@@ -585,7 +592,7 @@ $('#view').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; i
 $('#undo').onclick = undo; $('#redo').onclick = redo; $('#clear').onclick = clearAll;
 $('#samples').onclick = e => { const b = e.currentTarget.getBoundingClientRect(); menu(b.left, b.bottom + 6, SAMPLES.map(s => [`${s.n} 人　${s.name}`, '', () => loadSample(s)])); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-sample]'); if (b) loadSample(SAMPLES[b.dataset.sample]); });
- $('#studio').onclick = async () => { await flush(); location.href = '../'; }; $('#paste').onclick = pasteDlg; $('#export').onclick = exportAll; $('#help').onclick = helpDlg; $('#make').onclick = makeAll; $('#run').onclick = () => on || run ? halt() : toggleRun();
+ $('#studio').onclick = async () => { await flush(); location.href = '../'; }; $('#paste').onclick = pasteDlg; $('#export').onclick = exportAll; $('#folder').onclick = openFolder; $('#help').onclick = helpDlg; $('#make').onclick = makeAll; $('#run').onclick = () => on || run ? halt() : toggleRun();
 $('#open').onclick = () => $('#file').click();
 const openFile = async f => { try { const r = await api('/api/parse', f, { 'X-Name': encodeURIComponent(f.name) }); load(r.rows, f.name.replace(/\.[^.]+$/, '')); } catch (x) { toast(x.message); } };
 $('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); };

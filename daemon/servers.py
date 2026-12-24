@@ -125,6 +125,7 @@ def file_watcher(worker):
 #   POST /stop    読み上げを中断
 #   GET  /health  生存確認 (JSON)
 #   GET  /vram    VRAM使用状況 (全体/NoaTTS/空き、MB)
+#   POST /unload  モデルを VRAM から外す (ボイスデザイン用。{"all": true} で読み上げ用も)
 #   GET  /        操作パネル画面 (使い方・curl例・テスト送信・状態)
 
 
@@ -255,7 +256,9 @@ def http_server(worker):
                                  "pause": worker.pause, "firstcut": tuning._first_cut,
                                  "nosplit": tuning._nosplit, "tailpad": tuning._tail_pad_sec,
                                  "auto": FLAG_PATH.exists(), "engine": ENGINE_LABEL,
-                                 "model": getattr(worker, "_model_repo", None)})
+                                 "model": getattr(worker, "_model_repo", None),
+                                 # VRAM に載っているモデル ("read" 読み上げ用 / "design" ボイスデザイン用)
+                                 "loaded": worker.loaded_models()})
             elif path == "/autostatus":
                 self._json(200, {"ok": True, "auto": FLAG_PATH.exists()})
             elif path == "/voices":
@@ -358,6 +361,22 @@ def http_server(worker):
                 self._json(200 if ok else 500,
                            {"ok": ok, "model": getattr(worker, "_model_repo", None),
                             "error": None if ok else "model switch failed"})
+                return
+
+            if path == "/unload":
+                # モデルを VRAM から外す。{"all": true} で読み上げ用も (次に読む時に読み込み直す)。
+                # 読み上げ・生成の最中は 409 で断る (途中で外すと、続きの文で読み込み直しになる)。
+                try:
+                    obj = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+                    everything = bool(obj.get("all")) if isinstance(obj, dict) else False
+                except Exception:
+                    self._json(400, {"ok": False, "error": "invalid json"})
+                    return
+                done = None if is_speaking() or worker.busy_voices() else worker.unload_models(everything)
+                if done is None:
+                    self._json(409, {"ok": False, "error": "busy"})
+                    return
+                self._json(200, {"ok": True, "unloaded": done, "loaded": worker.loaded_models()})
                 return
 
             if path == "/speed":
