@@ -28,7 +28,7 @@ def ok(name, cond, info=""):
     print("PASS" if cond else "FAIL", name, "" if cond else info)
 
 
-UI = [_ROOT / "app.py", _ROOT / "tray.py", _ROOT / "tts_api_window.py", _ROOT / "engine/models_catalog.py", _ROOT / "engine/v5_setup.py",
+UI = [_ROOT / "app.py", _ROOT / "tray.py", _ROOT / "tts_api_window.py", _ROOT / "engine/models_catalog.py", _ROOT / "engine/v5_setup.py", _ROOT / "engine/voice_check.py",
       *(p for p in (_ROOT / "ui").rglob("*.py") if p.name != "noa_lines.py"),
       *(p for p in (_ROOT / "script_page/web").iterdir() if p.suffix in (".html", ".js"))]
 src = "\n".join(p.read_text(encoding="utf-8") for p in UI if p.exists())

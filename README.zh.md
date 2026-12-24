@@ -111,7 +111,7 @@ flowchart LR
 **步骤**（Voice Studio →「ボイス作成」→「説明から作る（デザイン）」（根据描述制作）。应用界面为日文，括号内为界面上的原文）
 
 1. 写好「声音描述」。测试文本保持简短即可。
-2. 将生成数设为 **5**，点击生成按钮（サンプル生成）。试听 `seed=…` 各不相同的样本，选出最接近想象的一个。声音粗糙时会自动重新生成（每个样本最多 3 次），仍未改善则标注「⚠ ザラザラかも」（可能粗糙）。如果全部样本都有此标注，请修改声音描述的措辞（自动判断，可能有遗漏）。
+2. 将生成数设为 **5**，点击生成按钮（サンプル生成）。试听 `seed=…` 各不相同的样本，选出最接近想象的一个。声音粗糙时会自动重新生成（每个样本最多 3 次），仍未改善则标注「⚠ ザラザラかも」（可能粗糙）。如果全部样本都有此标注，请修改声音描述的措辞。样本名称旁的标记（◎ きれい＝干净 ／ △ 少しザラつくかも＝可能略粗糙 ／ ⚠ ザラザラかも＝可能粗糙）是音质的参考（自动判断，可能有误；听起来没问题的话，直接使用即可）。**示范音频也会模仿所选声音的粗糙感**，因此选择干净的样本是捷径。
 3. 点击该样本旁边的「**この声にする**」（使用这个声音）。
 4. 在「② お手本にする音声を決める」（决定作为范本的音频）中，决定声卡模仿的音频。样本在 3〜10 秒之间时，保持「サンプルのまま」（使用样本）即可。样本较短时，点击「**お手本を作り直す**」（重新制作范本），会生成 3 条用该声音朗读约 7 秒句子的范本，试听后用「これにする」（用这个）选择。
 5. 在「③ 言い方を選ぶ（seed）」（选择说话方式）中点击「**5 通り読ませる**」（朗读 5 种），会用与保存后的声卡相同的方式，以不同的 seed 朗读 5 条。用「これにする」选择喜欢的说话方式。不朗读时，使用制作范本时的 seed。
@@ -597,9 +597,9 @@ curl -X POST http://127.0.0.1:7870/say -H "Content-Type: application/json" \
 代码按功能分类到各个包中。入口点与设置路径基准（`config.py`）仍保留在根目录下。
 
 ```
-engine/   TTS 合成核心（irodori_v5_engine, remote_v5_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils）
-voice/    声音管理（voice_manager, voice_creation, random_desc）
-ui/       Voice Studio 的 UI 部件（mascot, ui_voice_create/）
+engine/   TTS 合成核心（irodori_v5_engine, remote_v5_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils, style_palette＝语气按钮, voice_check＝音质判断, say_error＝错误提示, ai_prompt＝粘贴给 AI 的文字）
+voice/    声音管理（voice_manager, voice_creation, random_desc, voice_trash＝回收站）
+ui/       Voice Studio 的 UI 部件（ui_voice_create/, settings_tab＝设置页, look＝外观, mascot・noa_lines＝诺亚）
 daemon/   读出守护进程
 script_page/ 剧本页面（server, synth, listen＝听写检查, web/）
 conf/     设置・读音词典（settings.json※ / settings.default.json / reading_dict.json）
@@ -608,7 +608,7 @@ logs/     运行日志（daemon.log＝朗读 daemon 的输出。不受 git 管�
 assets/ docs/ voices/   素材・数据
 ```
 
-根目录下的 `.py` 是入口点（`app.py` / `tray.py` / `noa_tts_daemon.py` / `noa_launcher.py` / `tts_api_window.py` / `webview_window.py` / `download_models.py`），以及全局引用的基础设施（`config.py`）。`bat`・`NoaTTS.exe` 按文件名启动这些文件，因此未移动。
+根目录下的 `.py` 是入口点（`app.py` / `tray.py` / `noa_tts_daemon.py` / `noa_launcher.py` / `tts_api_window.py` / `webview_window.py` / `download_models.py`）、安装辅助（`install_deps.py` / `detect_cuda.py` / `verify_portable.py`），以及全局引用的基础设施（`config.py`）。`bat`・`NoaTTS.exe` 按文件名启动这些文件，因此未移动。
 
 > ※ `conf/settings.json` 会在首次启动时从 `conf/settings.default.json` 复制生成，此后随用户设置被改写，因此不纳入 git 管理。
 

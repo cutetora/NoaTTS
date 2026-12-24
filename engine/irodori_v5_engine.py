@@ -41,6 +41,9 @@ class IrodoriV5Engine:
     DEFAULT_CHECKPOINT = "Aratako/Irodori-TTS-v5-Small-MF"
     # 元モデル (40 ステップ)。MF 版と違い Voice caption を読める
     ORIGINAL_CHECKPOINT = "Aratako/Irodori-TTS-v5-Small"
+    # 声の説明から新しい声を作る時の、文と説明の効き (公式の既定は 3.0)。強いほどザラザラになりやすい。
+    # カードの読み上げには使わない。同じ seed でも別の声になる
+    DESIGN_GUIDANCE = 1.5
 
     SPEAKERS = []
     LANGUAGES = ["Japanese"]
@@ -102,7 +105,8 @@ class IrodoriV5Engine:
     # ── Generation ──
 
     def _synthesize(self, text: str, *, ref_wav: str | None = None, seed: int | None = None,
-                    voice_caption: str | None = None, style_caption: str | None = None):
+                    voice_caption: str | None = None, style_caption: str | None = None,
+                    guidance: float | None = None):
         from irodori_tts.request import SamplingRequest
 
         text, emoji_styles = split_emotion_emoji(text)
@@ -119,6 +123,8 @@ class IrodoriV5Engine:
             kw["ref_wav"] = ref_wav
         if seed is not None and seed >= 0:
             kw["seed"] = seed
+        if guidance is not None:
+            kw["cfg_scale_text"] = kw["cfg_scale_voice"] = guidance
         result = self._load_runtime().synthesize(SamplingRequest(**kw), log_fn=None)
         audio = result.audio
         if hasattr(audio, "cpu"):

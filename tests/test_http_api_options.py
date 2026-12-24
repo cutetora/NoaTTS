@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, _ROOT)
@@ -357,6 +358,25 @@ check("生成の最中 (ロック中) は待たずに None を返し、何も外
 w._eng.on = False
 eng = w._get_design_engine()
 check("読み上げ用を外した後のデザインは、ロックの中で読み込み直す", w._eng.asked_locked is True and w._eng.on and eng is w._design_eng)
+
+from engine.irodori_v5_engine import IrodoriV5Engine
+
+
+class Runtime:
+    """頼まれた内容だけ控える代わりのモデル (説明文を読める元モデルの役)"""
+    is_meanflow = False
+
+    def synthesize(self, req, log_fn=None):
+        self.req = req
+        return SimpleNamespace(audio=np.zeros(4800, np.float32), sample_rate=48000)
+
+
+w._eng = IrodoriV5Engine(checkpoint=IrodoriV5Engine.ORIGINAL_CHECKPOINT)
+rt = w._eng._runtime = Runtime()
+w.synthesize_raw("あ", design=True, voice_description="低い声")
+check("説明から声を作る時は、効きを弱める", (rt.req.cfg_scale_text, rt.req.cfg_scale_voice) == (w._eng.DESIGN_GUIDANCE,) * 2, rt.req)
+w.synthesize_raw("あ", voice_type="design", voice_description="低い声")
+check("保存済みのデザイン声を読む時は、今までどおり", (rt.req.cfg_scale_text, rt.req.cfg_scale_voice) == (3.0, 3.0), rt.req)
 
 print()
 print("ALL PASS" if FAIL == 0 else f"{FAIL} FAILED")

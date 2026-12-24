@@ -2,6 +2,7 @@
 import gradio as gr
 
 from engine.say_error import UserError, checked_name, num, say_error
+from engine.voice_check import MARKS, grade
 from voice import random_desc
 from voice.voice_creation import (
     DESIGN_CLONE_REF_MAX_SEC, DESIGN_CLONE_REF_MIN_SEC, DESIGN_EXAMPLE, REF_TEXT, TAKE_TEXT, TEST_TEXT,
@@ -36,9 +37,17 @@ def _marks(count, n, picked, label):
             for k in range(count)]
 
 
-def _filled(name, audios, rough=()):
-    return [gr.update(value=a, label=f"{name} {k + 1}" + (" ⚠ ザラザラかも" if k < len(rough) and rough[k] else ""))
-            for k, a in enumerate(audios)]
+def _grade(audio):
+    return grade(audio[1], audio[0])
+
+
+def _filled(name, audios, marks=False):
+    """marks は音のきれいさの印を付けるか。説明から作ったサンプルにだけ付ける (理由は docs/pitfalls.md)"""
+    out = []
+    for k, a in enumerate(audios):
+        g = _grade(a) if marks else None
+        out.append(gr.update(value=a, label=f"{name} {k + 1}" + ("" if g is None else f"　{MARKS[g]}")))
+    return out
 
 
 def _empty(name, count, start=0):
@@ -68,12 +77,15 @@ def _view(audios, seeds, pick, refs, ref_pick, takes, take_pick):
     made = len((refs or {}).get("audios") or [])
     take = _take_of(pick, ref_pick, takes, take_pick)
     n_takes = len(takes["audios"]) if (takes or {}).get("of") == [pick, ref_pick] else 0
-    asis = NO_SAMPLE
+    asis, warn = NO_SAMPLE, ""
     if 0 <= pick < n:
         sec = ref_seconds(audios[pick])
         asis = f"**サンプル {pick + 1} のまま**（{sec:.1f} 秒。"
         asis += ("このままで使えます）" if DESIGN_CLONE_REF_MIN_SEC <= sec <= DESIGN_CLONE_REF_MAX_SEC
                  else "⚠ 目安の 3〜10 秒の外です。左の「お手本を作り直す」がおすすめ）")
+        g = _grade(audios[pick])
+        if g:
+            warn = f"サンプル {pick + 1} は「{MARKS[g]}」です。お手本もザラつくことがあります。聞いて気にならなければ、そのままで大丈夫です。"
     ref = _ref_of(pick, audios, seeds, {}, ref_pick, refs)
     summary = NO_PICK
     if ref:
@@ -83,7 +95,8 @@ def _view(audios, seeds, pick, refs, ref_pick, takes, take_pick):
                    f" ／ 言い方: **{how}**（seed={seed}）")
     return (_marks(MAX, n, pick, "この声にする") + [asis] + _marks(1, min(n, 1), 0 if ref_pick == AS_IS else -1, THIS)
             + _marks(len(REFS), made, REFS.index(ref_pick) if ref_pick in REFS else -1, THIS)
-            + _marks(TAKES, n_takes, -1 if take is None else take, THIS) + [summary])
+            + _marks(TAKES, n_takes, -1 if take is None else take, THIS)
+            + [gr.update(value=warn, visible=bool(warn)), summary])
 
 
 def build_design_tab():
@@ -124,7 +137,8 @@ def build_design_tab():
                     vd_text = gr.Textbox(label="テスト文", value=TEST_TEXT, elem_id="tut-design-text", scale=4)
                     vd_num = gr.Dropdown(list(range(1, MAX + 1)), value=3, label="生成数", scale=1, min_width=96)
                 vd_btn = gr.Button("サンプル生成", variant="primary", elem_id="tut-design-gen", elem_classes="go")
-                gr.Markdown("聞いて、いちばん近い声を「この声にする」で選びます。", elem_classes="hint")
+                gr.Markdown("聞いて、いちばん近い声を「この声にする」で選びます。名前の横の印は、音のきれいさの目安です"
+                            f"（{' ／ '.join(MARKS)}）。お手本は、選んだ声のザラつきもまねます。", elem_classes="hint")
                 vd_rows, vd_all_audios, vd_pick_btns = _pick_rows(
                     "サンプル", MAX, "この声にする", shown=3,
                     first=(dict(elem_id="tut-design-result"), dict(elem_id="tut-design-idx")))
@@ -139,6 +153,7 @@ def build_design_tab():
                 with gr.Row():
                     vd_ref_text = gr.Textbox(label="お手本の文 (読むと 7 秒くらい)", value=REF_TEXT, lines=2, min_width=320)
                     vd_ref_btn = gr.Button("お手本を作り直す", elem_id="tut-design-ref", scale=0, min_width=160)
+                vd_ref_warn = gr.Markdown(visible=False, elem_id="design-rough")
                 vd_ref_status = note()
             with gr.Column(scale=1, elem_id="tut-design-pick", elem_classes="picks"):
                 with gr.Row(elem_classes="smp"):
@@ -189,7 +204,7 @@ def build_design_tab():
         vd_num.change(_rows_shown, inputs=[vd_num, vd_audios], outputs=vd_rows, show_progress="hidden")
 
         # 選んだものが変わると、ボタンの印と「保存する内容」を直す (_view の返り値と同じ並び)
-        VIEW = vd_pick_btns + [vd_asis_info, vd_asis_btn] + vd_ref_btns + vd_take_btns + [vd_summary]
+        VIEW = vd_pick_btns + [vd_asis_info, vd_asis_btn] + vd_ref_btns + vd_take_btns + [vd_ref_warn, vd_summary]
         PICKS = [vd_audios, vd_seeds, vd_pick, vd_refs, vd_ref_pick, vd_takes, vd_take_pick]
         GEN_OUT = ([vd_audios, vd_seeds, vd_status, vd_gen_meta, vd_desc, vd_text,
                     vd_pick, vd_refs, vd_ref_pick, vd_takes, vd_take_pick, vd_ref_status, vd_take_status]
@@ -205,7 +220,7 @@ def build_design_tab():
         def _gen_design(lang, desc, text, count):
             blank = not (desc or "").strip()
             desc, text = (desc or "").strip() or DESIGN_EXAMPLE, (text or "").strip() or TEST_TEXT
-            audios, seeds, rough, msg = gen_voice_design(lang, desc, text, count)
+            audios, seeds, _, msg = gen_voice_design(lang, desc, text, count)
             if not audios:   # 作れなかった時は、前のサンプルを消さない
                 return [keep, keep, msg] + [keep] * (len(GEN_OUT) - 3)
             if blank:
@@ -214,7 +229,7 @@ def build_design_tab():
             # お手本と言い方は前のサンプルのものなので、一緒に消す
             return ([audios, seeds, msg, {"text": text, "lang": lang, "desc": desc}, desc, text, 0, {}, AS_IS, {}, -1, "", ""]
                     + [gr.update(visible=i < max(n, 3)) for i in range(MAX)]
-                    + _filled("サンプル", audios, rough) + _empty("サンプル", MAX, n)
+                    + _filled("サンプル", audios, marks=True) + _empty("サンプル", MAX, n)
                     + _empty("お手本", len(REFS)) + _empty("言い方", TAKES) + _view(audios, seeds, 0, {}, AS_IS, {}, -1))
 
         vd_btn.click(_gen_design, inputs=[vd_lang, vd_desc, vd_text, vd_num], outputs=GEN_OUT,

@@ -1,6 +1,6 @@
 """ボイスデザインで作った声の「ザラザラ」を見分ける。
 
-基準は 2026-12-23 に 12 本を耳で聞いた答えに合わせたもの (docs/pitfalls.md)。
+基準は 2026-12-23 に 12 本を耳で聞いた答えに合わせたもの。耳より厳しめに出るので、画面では言い切らない (docs/pitfalls.md)。
 """
 from math import gcd
 
@@ -8,6 +8,8 @@ import numpy as np
 
 HOLES_MIN = -27.0   # 2〜8kHz のなだらかさ (dB)。小さいほど音が欠けている
 HNR_MIN = 6.0       # 声と雑音の比 (dB)。小さいほど雑音が混じっている
+HOLES_GOOD = -24.0  # ここより上なら「きれい」。HOLES_MIN との間は、お手本にするとザラつきが気になることがある
+MARKS = ("◎ きれい", "△ 少しザラつくかも", "⚠ ザラザラかも")
 
 
 def measure(wav, sr: int) -> tuple[float, float] | None:
@@ -43,3 +45,13 @@ def roughness(wav, sr: int) -> float:
     if m is None:
         return 0.0
     return max((HOLES_MIN - m[0]) / 10, (HNR_MIN - m[1]) / 5)
+
+
+def grade(wav, sr: int) -> int | None:
+    """MARKS の番号 (0=きれい 1=少しザラつくかも 2=ザラザラかも)。測れない時は None。"""
+    m = measure(wav, sr)
+    if m is None:
+        return None
+    if m[0] < HOLES_MIN or m[1] < HNR_MIN:
+        return 2
+    return 0 if m[0] >= HOLES_GOOD else 1
