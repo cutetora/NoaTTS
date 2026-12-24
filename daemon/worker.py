@@ -368,7 +368,7 @@ class TTSWorker:
                 eng = self._get_design_engine()
                 with self._model_lock:
                     return eng._synthesize(text, voice_caption=voice_description, seed=seed,
-                                           style_caption=style or None)
+                                           style_caption=style or None, guidance=eng.DESIGN_GUIDANCE)
         with self._model_lock:
             return self._eng.generate_for_script_row(
                 voice_type=voice_type, text=text, ref_audio=ref_audio, voice_description=voice_description,

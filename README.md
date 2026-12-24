@@ -111,7 +111,7 @@ flowchart LR
 **やり方**（Voice Studio →「ボイス作成」→「説明から作る（デザイン）」）
 
 1. 「声の説明」を書きます。テスト文は短いままで大丈夫です。
-2. **生成数を 5** にして「サンプル生成」。`seed=…` の違うサンプルを聴き比べて、イメージに一番近い1つを選びます。ザラザラした声は自動で作り直し（1 サンプル 3 回まで）、直らなければ「⚠ ザラザラかも」と出ます。全部に出る時は「声の説明」の言葉を変えてください（自動の判定なので、見逃しもあります）。
+2. **生成数を 5** にして「サンプル生成」。`seed=…` の違うサンプルを聴き比べて、イメージに一番近い1つを選びます。ザラザラした声は自動で作り直し（1 サンプル 3 回まで）、直らなければ「⚠ ザラザラかも」と出ます。全部に出る時は「声の説明」の言葉を変えてください。サンプルの名前の横の印（◎ きれい ／ △ 少しザラつくかも ／ ⚠ ザラザラかも）は、音のきれいさの目安です（自動の判定なので、外れることもあります。聞いて気にならなければ、そのままで大丈夫です）。**お手本は選んだ声のザラつきもまねる**ので、きれいなサンプルを選ぶのが近道です。
 3. そのサンプルの横の「**この声にする**」を押します。
 4. 「② お手本にする音声を決める」で、カードのお手本を決めます。サンプルが 3〜10 秒なら「サンプルのまま」でかまいません。短い時は「**お手本を作り直す**」を押すと、その声で 7 秒くらいの文を読んだお手本が 3 本できるので、聞き比べて「これにする」で選びます。
 5. 「③ 言い方を選ぶ（seed）」の「**5 通り読ませる**」を押すと、保存したカードと同じ読み方で、seed の違う 5 本ができます。好きな言い方を「これにする」で選びます。読ませない時は、お手本を作った時の seed になります。
@@ -604,9 +604,9 @@ Voice Studio の「設定」タブで変えられるものです。
 コードは機能ごとにパッケージへ分類しています。エントリポイントと設定パス基準（`config.py`）はルート直下のままです。
 
 ```
-engine/   TTS合成コア（irodori_v5_engine, remote_v5_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils）
-voice/    ボイス管理（voice_manager, voice_creation, random_desc）
-ui/       Voice Studio のUI部品（mascot, ui_voice_create/）
+engine/   TTS合成コア（irodori_v5_engine, remote_v5_engine, engine_control, audio_utils, models_catalog, emotion_emoji, text_utils, style_palette＝話し方のボタン, voice_check＝音のきれいさの判定, say_error＝日本語のエラー文, ai_prompt＝AI に貼る文）
+voice/    ボイス管理（voice_manager, voice_creation, random_desc, voice_trash＝ゴミ箱）
+ui/       Voice Studio のUI部品（ui_voice_create/, settings_tab＝設定タブ, look＝見た目, mascot・noa_lines＝ノア）
 daemon/   読み上げデーモン
 script_page/ 台本ページ（server, synth, listen＝聞き取りチェック, web/）
 conf/     設定・読み辞書（settings.json※ / settings.default.json / reading_dict.json）
@@ -615,7 +615,7 @@ logs/     実行ログ（daemon.log＝読み上げ daemon の出力。git 管理
 assets/ docs/ voices/   素材・データ
 ```
 
-ルート直下の `.py` はエントリポイント（`app.py` / `tray.py` / `noa_tts_daemon.py` / `noa_launcher.py` / `tts_api_window.py` / `webview_window.py` / `download_models.py`）と、全体が参照する基盤（`config.py`）です。`bat`・`NoaTTS.exe` はこれらをファイル名で起動するため、移動していません。
+ルート直下の `.py` はエントリポイント（`app.py` / `tray.py` / `noa_tts_daemon.py` / `noa_launcher.py` / `tts_api_window.py` / `webview_window.py` / `download_models.py`）と、導入の補助（`install_deps.py` / `detect_cuda.py` / `verify_portable.py`）、全体が参照する基盤（`config.py`）です。`bat`・`NoaTTS.exe` はこれらをファイル名で起動するため、移動していません。
 
 > ※ `conf/settings.json` は初回起動時に `conf/settings.default.json` からコピー生成され、以後ユーザー設定で書き換わるため git 管理外です。
 

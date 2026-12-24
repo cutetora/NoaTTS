@@ -187,7 +187,7 @@ check("同名・同seed でも 種別/参照音声が違えばキャッシュキ
 check("同じ入力ならキーは安定", k_clone == w._cache_path("こんにちは", _VC("clone", str(d / "ref_audio.wav")), "", 0, 1.0))
 
 print("== ザラザラの見分けと作り直し ==")
-from engine.voice_check import roughness
+from engine.voice_check import MARKS, grade, measure, roughness
 rng = np.random.default_rng(0)
 
 
@@ -202,6 +202,10 @@ ref, ref_sr = __import__("soundfile").read("voices/preset_cool/sample.wav", dtyp
 check("同梱の声は引っかからない", roughness(ref, ref_sr) <= 0, roughness(ref, ref_sr))
 check("雑音の多い声は引っかかる", roughness(*voice(noise=0.1)) > 0, roughness(*voice(noise=0.1)))
 check("音の欠けた声は引っかかる", roughness(*voice(holes=True)) > 0, roughness(*voice(holes=True)))
+clean, mid, bad = voice(noise=0.005), voice(noise=0.001), voice(holes=True)
+check("きれい・少しザラつくかも・ザラザラかも を分ける", [grade(*v) for v in (clean, mid, bad)] == [0, 1, 2], [measure(*v) for v in (clean, mid, bad)])
+check("測れない音には印を付けない", grade(np.zeros(100), 48000) is None)
+check("同梱の声は、きれい", grade(ref, ref_sr) == 0, measure(ref, ref_sr))
 check("短すぎる・無音は作り直さない", roughness(np.zeros(100), 48000) == 0 and roughness(np.zeros(96000), 48000) == 0)
 
 
@@ -235,6 +239,15 @@ check("3 回とも駄目なら一番ましなものに印を付ける",
       (s, r, n) == ([102, 105], [True, False], 5) and "ザラザラかも: サンプル 1" in m, (s, r, n, m))
 a, s, r, m, n = design([1] * 8, 2)
 check("全部駄目なら説明文を変えるよう案内する", r == [True, True] and n == 8 and "「声の説明」の言葉を変えて" in m, (r, n, m))
+
+from ui.ui_voice_create import design_tab as dt
+sr_wav = [(v[1], v[0]) for v in (clean, mid, bad)]
+labels = [u["label"] for u in dt._filled("サンプル", sr_wav, marks=True)]
+check("サンプルの名前に、音のきれいさの印が付く", labels == [f"サンプル {i + 1}　{MARKS[i]}" for i in range(3)], labels)
+check("お手本と言い方には、印を付けない", [u["label"] for u in dt._filled("お手本", sr_wav)] == ["お手本 1", "お手本 2", "お手本 3"])
+warns = [dt._view(sr_wav, [1, 2, 3], i, {}, dt.AS_IS, {}, -1)[-2] for i in range(3)]
+check("ザラつく声を選んだ時だけ、お手本の段で知らせる",
+      [w["visible"] for w in warns] == [False, True, True] and "サンプル 2 は「△ 少しザラつくかも」" in warns[1]["value"], warns)
 
 print("== クローン用のお手本 ==")
 

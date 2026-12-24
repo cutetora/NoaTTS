@@ -132,6 +132,7 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 [data-look] .gradio-container .smp .waveform-container{grid-area:1/2;min-width:0;height:34px;overflow:hidden}
 [data-look] .gradio-container .smp .timestamps{grid-area:1/3;display:block;padding:0;margin:0}
 [data-look] .gradio-container .smp .timestamps #time{display:none}
+[data-look] .gradio-container #design-rough{padding:8px 12px;border-left:3px solid var(--warn);background:var(--panel);font-size:13px;line-height:1.6}
 [data-look] .gradio-container .smp>.smp-text{flex:1;min-width:0;height:50px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
 
 /* 作っている間の表示。文の欄に重ねると読めないので、音声の枠だけに出す (進み具合は上の帯にも出る) */
