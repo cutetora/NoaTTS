@@ -243,7 +243,9 @@ if __name__ == "__main__":
     # queue() を有効化: 5シード探索/喜怒哀楽4種など数十秒かかる生成でも
     # リクエストがタイムアウトせず順次処理される (特にボイスデザインは初回に元モデルの読み込みがある)。
     app.queue(default_concurrency_limit=1)
+    # voices がリンクや別の場所だと、Gradio はアプリの外のファイルと見て配らない (「保存時サンプル」がエラーになる)
     server, _, _ = app.launch(server_name="127.0.0.1", server_port=int(os.environ.get("NOATTS_UI_PORT") or 7860),
+                              allowed_paths=[cfg.voices_dir],
                               favicon_path=str(_favicon) if _favicon.exists() else None, prevent_thread_lock=True, head=look.head(), footer_links=[])
     script_page.attach(server)
     app.block_thread()
