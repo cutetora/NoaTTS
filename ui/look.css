@@ -2,6 +2,18 @@
 /* 色は script_page/web/look.css から入る。ここは、その色を Gradio の部品に割り当てる */
 [data-look=a]{color-scheme:dark;--r:2px;--go:var(--rose);--gof:#fff;--goh:var(--roseh)}
 [data-look=c]{--r:5px;--go:#5fd3ee;--gof:#10222a;--goh:#86e0f5}
+/* 横に広い画面では全体を拡大する。区切りと文字の大きさは台本ページ (script_page/web/app.css) に合わせてある (14px → 15px / 16px)。
+   --zi は 1 / --z。中で vw を使う所 (#topbar) は --z で割り戻す */
+:root{--z:1;--zi:1}
+@media(min-width:2300px){:root{--z:1.07;--zi:.934579}html[data-look] .gradio-container{max-width:68vw!important}html[data-look] .gradio-container .fillable{max-width:none!important}}
+@media(min-width:3000px){:root{--z:1.15;--zi:.869565}}
+html[data-look] .gradio-container{zoom:var(--z)}
+/* 選ぶ一覧は Gradio が画面上の位置と幅を測って置くので、拡大の中ではずれる。枠だけ等倍に戻し、中身を拡大し直す (行の幅も測った値なので外す) */
+html[data-look] .gradio-container .wrap>.options{zoom:var(--zi)}
+html[data-look] .gradio-container .wrap>.options>*{zoom:var(--z)}
+html[data-look] .gradio-container .wrap>.options li{width:auto!important}
+/* 表 (モデル管理) も列の幅を測って決めるので、同じように等倍へ戻す。こちらは中身を拡大し直すと列がまた広がるので、文字だけ大きくする */
+@media(min-width:2300px){html[data-look] .gradio-container .table-wrap{zoom:var(--zi);font-size:calc(14px*var(--z))}html[data-look] .gradio-container .table-wrap *{font-size:inherit}}
 html[data-look],html[data-look] body,html[data-look] .gradio-container{
   --body-background-fill:var(--bg);--background-fill-primary:var(--bg);--background-fill-secondary:var(--panel);
   --body-text-color:var(--ink);--body-text-color-subdued:var(--muted);--border-color-primary:var(--line);--border-color-accent:var(--edge);
@@ -37,7 +49,7 @@ html[data-look],html[data-look] body,html[data-look] .gradio-container{
 [data-look] .gradio-container :focus-visible{outline:2px solid var(--sky);outline-offset:1px}
 
 /* 上の帯: 名前・いまの状態・見た目の切り替え。画面の幅いっぱいで、上に残る */
-[data-look] #topbar{position:sticky;top:0;z-index:900;flex-wrap:nowrap;align-items:center;gap:20px;min-height:52px;margin:0 calc(50% - 50vw) 4px;padding:0 20px;width:100vw;max-width:none;background:var(--panel);border-bottom:1px solid var(--line)}
+[data-look] #topbar{position:sticky;top:0;z-index:900;flex-wrap:nowrap;align-items:center;gap:20px;min-height:52px;margin:0 calc(50% - 50vw / var(--z,1)) 4px;padding:0 20px;width:calc(100vw / var(--z,1));max-width:none;background:var(--panel);border-bottom:1px solid var(--line)}
 [data-look] #topbar>*{flex:0 0 auto!important;width:auto!important;min-width:0!important;border:0;background:none;overflow:visible}
 [data-look] #topbar>#top-state{flex:1 1 0!important}
 [data-look] #topbar *{margin:0}
