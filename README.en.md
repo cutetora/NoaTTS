@@ -31,6 +31,7 @@ The tricky settings? The mascot "Noa" walks you through them right on screen.
 
 | Version | Highlights |
 |---|---|
+| **v2.0.3** | **Fewer misreadings in short openings** (text up to 60 characters is now read in one go by default) / choose the reading mode in the Settings tab |
 | **v2.0.2** | New **Script page**: build a script line by line while listening, and change the delivery partway through a line (it replaces the batch generation tab) / voice creation reorganized into 3 tabs / **5 bundled voices** / a ready-made prompt that lets AI assistants speak / free up VRAM from the Settings tab |
 | **v2.0.1** | The tray now notifies you if read-aloud stops while starting up. Fixed `NoaTTS.exe` in a development folder launching with an old Python |
 | **v2.0.0** | **Runs on Irodori-TTS v5 alone.** Read-aloud is faster (about 1 s per sentence), and voice design also uses v5. Qwen3-TTS, Irodori v3 and Lightweight mode have been removed ([details](#irodori-v5) · [notes on updating from v1](#upgrade-v2)) |
@@ -235,6 +236,7 @@ Both read-aloud and Voice Studio generate with [Irodori-TTS](https://github.com/
 - **Use a 3-10 second reference with one speaker.** The less music, noise and echo, the closer the result.
 - **Start with the delivery buttons.** Press "囁く" (whisper), "静かな怒り" (quiet anger) and so on, then add your own words only where needed.
 - **Fix misreadings with hiragana or the reading dictionary.** Put names you use often in `conf/reading_dict.json`.
+- **If short openings such as 「え、本当か？」 come out garbled, check that 読み方 (reading mode) in the 設定 (Settings) tab is 読み間違いを減らす (fewer misreadings).** The other choice, メモリを節約 (save memory), uses about 0.7GB less VRAM while reading but garbles short openings more often.
 - **Offload the model before gaming or image generation.** Free the VRAM from the tray and bring the model back when you need it. The 設定 (settings) tab of Voice Studio can unload just the models without stopping the read-aloud daemon.
 
 ### What might be possible
@@ -257,7 +259,7 @@ If you find a fun use, please tell us in [Issues](https://github.com/cutetora/No
 ## Technical highlights
 
 - **TTS engine** — [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) v5 (the fast MF model for read-aloud, the original model for Voice Design)
-- **VRAM-resident daemon** — after the initial load, it reads aloud with no wait (about 3.6GB). Voice Studio uses the same model
+- **VRAM-resident daemon** — after the initial load, it reads aloud with no wait (about 4.3GB). Voice Studio uses the same model
 - **Model offloading** — free up VRAM with "💤 モデル退避" (offload model) in the tray. Makes it easy to take turns with heavy apps like image generation or games The 設定 tab unloads only the models while the daemon keeps running (they are loaded again the next time they are needed)
 - **Three input paths** — HTTP API / file watching / Windows named pipe
 
@@ -268,10 +270,10 @@ If you find a fun use, please tell us in [Issues](https://github.com/cutetora/No
 > Windows recommended (the development and testing environment). The named pipe path is Windows-only, but **the HTTP API / file-watching paths are designed to work on Mac / Linux too** (since v1.1.0 · untested on Mac/Linux). An NVIDIA GPU with CUDA is assumed for the GPU (CPU-only operation is not practical).
 
 **Minimum spec** (reading aloud and creating voices by cloning)
-→ Windows 10/11 (64-bit) / NVIDIA GPU with **6GB VRAM** (about 3.6GB in actual use) / 8GB RAM / 20GB free SSD space
+→ Windows 10/11 (64-bit) / NVIDIA GPU with **6GB VRAM** (about 4.3GB in actual use, about 4.6GB while starting up) / 8GB RAM / 20GB free SSD space
 
 **Recommended spec** (also using Voice Design)
-→ Windows 11 / NVIDIA RTX-series GPU with **10GB+ VRAM** (about 3.6GB for read-aloud + about 4.5GB while Voice Design is in use) / 16GB+ RAM / 30GB+ free SSD space
+→ Windows 11 / NVIDIA RTX-series GPU with **10GB+ VRAM** (about 4.3GB for read-aloud + about 4.5GB while Voice Design is in use) / 16GB+ RAM / 30GB+ free SSD space
 
 | Item | Minimum | Recommended |
 |---|---|---|
@@ -283,11 +285,11 @@ If you find a fun use, please tell us in [Issues](https://github.com/cutetora/No
 | Python | 3.12 | 3.12 |
 | PyTorch | CUDA build of torch 2.10.x | Verified: torch 2.10.0+cu128 / CUDA 12.8 |
 
-> ⚠️ **Measured VRAM** (including CUDA context)
+> ⚠️ **Measured VRAM** (peak used by PyTorch; the CUDA runtime takes a few hundred MB on top)
 >
 > | Usage | VRAM |
 > |---|---|
-> | Reading aloud (including cloning, previews and scripts in Voice Studio) | **about 3.6GB** |
+> | Reading aloud (including cloning, previews and scripts in Voice Studio) | **about 4.3GB** (about 4.6GB while starting up) |
 > | + while Voice Design is in use (original model) | + about 4.5GB (unloaded automatically after 3 minutes unused) |
 > | + during the [listening check](#script) (Whisper) | + about 2.2GB (unloaded automatically after 3 minutes unused) |
 >
@@ -417,8 +419,8 @@ While the daemon is running, opening `http://127.0.0.1:7870/` in a browser bring
 | `POST` | `/voice` | Switches voice (`{"name": "..."}`) |
 | `POST` | `/speed` | Changes speech speed (`{"speed": 1.0}`) |
 | `POST` | `/gap` | Silence between sentences (seconds). Persisted to `gap.txt` |
-| `POST` | `/nosplit` | Don't split sentences at or below this character count. Persisted to `nosplit.txt` |
-| `POST` | `/firstcut` | Target character count for early cutoff of the first sentence (0 to disable). Persisted to `firstcut.txt` |
+| `POST` | `/nosplit` | Don't split sentences at or below this character count (default 60; 0 always splits at sentence ends). Persisted to `nosplit.txt` |
+| `POST` | `/firstcut` | Target character count for early cutoff of the first sentence (default 0 = disabled). Persisted to `firstcut.txt` |
 | `POST` | `/pause` | Cap on in-audio pauses (seconds, 0 for no processing). Persisted to `pause.txt` |
 | `GET`·`POST` | `/model` | Query / switch the model in use |
 | `GET`·`POST` | `/cache` | Query the audio cache / turn it on/off / clear it (`{"action":"clear"}`) |
@@ -560,7 +562,7 @@ What you can change in the 設定 (settings) tab of Voice Studio.
 | Section | What it does |
 |---|---|
 | グラボのメモリ（VRAM）を空ける (free GPU memory) | Shows which models are loaded and unloads them on the spot. ボイス作成・台本の分を外す unloads the voice-design model and the Whisper model used by the listening check; 読み上げ用も外す（全部） also unloads the read-aloud model. You can also set how many seconds an unused model stays loaded |
-| 読み上げの調整 (read-aloud tuning) | The gap between sentences, the padding at the end, the cap on pauses inside a sentence, the length up to which text is read in one go, the early cut of a long opening, and reuse of audio for identical text. These apply only when an AI or another app asks NoaTTS to read (the same values as `/gap` etc. in the HTTP API) |
+| 読み上げの調整 (read-aloud tuning) | **読み方 (reading mode)**: 読み間違いを減らす (fewer misreadings) or メモリを節約 (save memory); also the gap between sentences, the padding at the end, the cap on pauses inside a sentence, the length up to which text is read in one go, the early cut of a long opening, and reuse of audio for identical text. These apply only when an AI or another app asks NoaTTS to read (the same values as `/gap` etc. in the HTTP API) |
 | フォルダを開く (open folders) | Voice cards (`voices`), exported audio (`output`), script data (`script_data`) |
 | マスコット (ノア) | Whether Noa is shown |
 | モデル管理 (models) | List, download and switch the read-aloud model |
@@ -611,7 +613,7 @@ The `.py` files directly at the root are the entry points (`app.py` / `tray.py` 
 
 ## Changelog
 
-For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.2**. Recent changes are summarized in [What's new](#whats-new).
+For changes, see [CHANGELOG.md](CHANGELOG.md). The latest version is **v2.0.3**. Recent changes are summarized in [What's new](#whats-new).
 
 ---
 

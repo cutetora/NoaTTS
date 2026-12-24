@@ -148,10 +148,31 @@ ok("使い回しを切り替える", st.set_cache(False) == "毎回、新しく�
 msg, label = st.clear_cache()
 ok("ためた音声を消すと、件数を言ってボタンの数字を 0 にする", msg == "ためた音声を 7 件消しました" and label == "ためた音声を消す（0 件）" and D["files"] == 0, f"{msg} {label}")
 
+print("== 読み方 ==")
+from daemon import tuning as real_tuning  # noqa: E402
+ok("先頭の選択肢は、読み上げ係の既定値と同じ", next(iter(st.MODES.values())) == {"nosplit": real_tuning._nosplit, "firstcut": real_tuning._first_cut}, str(st.MODES))
+CALM, LEAN = "読み間違いを減らす", "メモリを節約"
+n = len(D["posts"])
+r = st.set_mode(CALM)
+ok("読み間違いを減らす: 2 つの値がまとめて変わり、つまみも動く", D["posts"][n:] == [("/nosplit", {"nosplit": 60}), ("/firstcut", {"firstcut": 0})]
+   and r == (f"「{CALM}」にしました。次の読み上げから効きます", CALM, 60, 0), str(r))
+r = st.set_mode(LEAN)
+ok("メモリを節約に変えられる", r == (f"「{LEAN}」にしました。次の読み上げから効きます", LEAN, 0, 30) and D["tuning"]["gap"] == 2, str(r))
+r = st.set_split("nosplit", 60)
+ok("つまみでどちらでもない値にすると、選択が外れる", r[0].endswith("を 60 字にしました。次の読み上げから効きます") and r[1] is None, str(r))
+ok("つまみで同じ値にそろえると、選ばれた表示になる", st.set_split("firstcut", 0)[1] == CALM)
+st.set_mode(LEAN)
+real_post = st._daemon
+st._daemon = lambda path, body=None, timeout=8.0: (500, {}) if path == "/firstcut" else real_post(path, body, timeout)
+r = st.set_mode(CALM)
+ok("片方しか変わらなかった時は、できたと言わず、本当の値を出す", r == ("読み方を変えられませんでした。もう一度押してください", None, 60, 30), str(r))
+st._daemon = real_post
+st.set_mode(CALM)
+
 print("== タブを開いた時 ==")
 D["files"] = 3
 r = st.read_all()
-ok("いまの値を、画面の順に返す", len(r) == 9 and "いま載っているモデル" in r[0] and list(r[1:6]) == [D["tuning"][k] for k in st.TUNING]
+ok("いまの値を、画面の順に返す", len(r) == 10 and r[9] == CALM and "いま載っているモデル" in r[0] and list(r[1:6]) == [D["tuning"][k] for k in st.TUNING]
    and r[6] is True and r[7] == "ためた音声を消す（3 件）" and r[8] == 3600, str(r))
 
 print("== フォルダ ==")
@@ -178,18 +199,20 @@ ok("状態は、起動の案内になる", st.memory_state() == st.DOWN)
 msg, s = st.free_memory(True)
 ok("外すボタンも、起動の案内になる", msg == st.DOWN and s == st.DOWN, msg)
 ok("調整値・使い回し・消すボタンも同じ", st.set_tuning("gap", 0.1) == st.DOWN and st.set_cache(True) == st.DOWN and st.clear_cache()[0] == st.DOWN)
+r = st.set_mode(CALM)
+ok("読み方を選んでも、選ばれた表示にしない", r[:2] == (st.DOWN, None) and all(skipped(v) for v in r[2:]) and skipped(st.set_split("nosplit", 5)[1]), str(r))
 r = st.read_all()
-ok("開いた時は、つまみを動かさない (前の表示のまま)", r[0] == st.DOWN and all(skipped(v) for v in r[1:8]) and r[8] == 3600, str(r))
+ok("開いた時は、つまみを動かさない (前の表示のまま)", r[0] == st.DOWN and all(skipped(v) for v in (*r[1:8], r[9])) and r[8] == 3600, str(r))
 
 print("== 画面 ==")
 import app as studio  # noqa: E402
 ui = studio.build_ui()
 ids = {getattr(b, "elem_id", None) for b in ui.blocks.values()}
-want = {"set-mem-state", "set-mem-free", "set-mem-all", "set-mem-again", "set-mem-idle", "set-read-cache", "set-read-clear",
+want = {"set-mem-state", "set-mem-free", "set-mem-all", "set-mem-again", "set-mem-idle", "set-read-cache", "set-read-clear", "set-read-mode",
         *(f"set-read-{k}" for k in st.TUNING), *(f"set-dir-{k}" for k in st.FOLDERS)}
 ok("設定タブに、3 段の部品がある", want <= ids, str(want - ids))
 names = {getattr(f, "api_name", None) for f in ui.fns.values()}
-ok("ボタン・つまみに処理が付いている", {"free_memory", "free_memory_all", "memory_state", "set_idle", "set_cache", "clear_cache",
+ok("ボタン・つまみに処理が付いている", {"free_memory", "free_memory_all", "memory_state", "set_idle", "set_cache", "clear_cache", "set_mode",
                                  *(f"set_{k}" for k in st.TUNING), *(f"open_{k}" for k in st.FOLDERS)} <= names, str(names))
 ok("設定タブに、折りたたみを足していない", not any(type(b).__name__ == "Accordion" and getattr(b, "elem_id", None) != "top-log" and "設定" in str(getattr(b.parent, "label", ""))
                                     for b in ui.blocks.values()))

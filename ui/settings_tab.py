@@ -30,6 +30,8 @@ TUNING = {
     "firstcut": ("長い文の出だしを、読点で早めに切る", "字", 200, 5,
                  "読み始めを早くします。0 で切りません。出だしが短く切れると、読み間違いが出やすくなります。"),
 }
+# 読み方の選択肢: 名前 → つまみ 2 つの値。先頭は daemon/tuning.py の既定値と同じにしておく (テストで突き合わせている)
+MODES = {"読み間違いを減らす": {"nosplit": 60, "firstcut": 0}, "メモリを節約": {"nosplit": 0, "firstcut": 30}}
 FOLDERS = {"voices": ("声のカード", "voices_dir"), "output": ("書き出した音声", "output_dir"), "script": ("台本のデータ", "script_dir")}
 
 
@@ -118,6 +120,28 @@ def set_tuning(key: str, value):
     return f"{name}を {r[key]:g} {unit}にしました。次の読み上げから効きます"
 
 
+def _mode_of(health: dict):
+    """いまの値に当たる読み方。つまみで別の値にしてある時は None (どちらも選ばれていない表示になる)"""
+    return next((m for m, v in MODES.items() if all(health.get(k) == n for k, n in v.items())), None)
+
+
+def set_mode(name: str):
+    """読み方を選ぶ。返り値: (結果の文, 選ばれている読み方, nosplit, firstcut)。後ろの 3 つは、変えた後に読み直した値"""
+    done = all(_daemon(f"/{key}", {key: value})[0] == 200 for key, value in MODES[name].items())
+    _, h = _daemon("/health", timeout=3)
+    if not h.get("ok"):
+        return DOWN, None, gr.skip(), gr.skip()
+    msg = f"「{name}」にしました。次の読み上げから効きます" if done else "読み方を変えられませんでした。もう一度押してください"
+    return msg, _mode_of(h), h["nosplit"], h["firstcut"]
+
+
+def set_split(key: str, value):
+    """つまみで文の分け方を変える。返り値: (結果の文, 選ばれている読み方)"""
+    msg = set_tuning(key, value)
+    _, h = _daemon("/health", timeout=3)
+    return msg, _mode_of(h) if h.get("ok") else gr.skip()
+
+
 def set_cache(enabled: bool):
     code, r = _daemon("/cache", {"enabled": bool(enabled)})
     if code != 200:
@@ -138,7 +162,7 @@ def _clear_label(n) -> str:
 
 
 def read_all():
-    """タブを開いた時に、いまの値を画面に入れる。返り値は build の outputs の順 (状態・調整値 5 つ・使い回し・消すボタン・待ち秒数)"""
+    """タブを開いた時に、いまの値を画面に入れる。返り値は build の outputs の順 (状態・調整値 5 つ・使い回し・消すボタン・待ち秒数・読み方)"""
     _, h = _daemon("/health", timeout=3)
     _, c = _daemon("/cache", timeout=3) if h.get("ok") else (0, {})
     try:
@@ -146,7 +170,8 @@ def read_all():
     except Exception:
         idle = 180
     return (memory_state(), *[h[k] if k in h else gr.skip() for k in TUNING],
-            bool(c["enabled"]) if "enabled" in c else gr.skip(), _clear_label(c["files"]) if "files" in c else gr.skip(), idle)
+            bool(c["enabled"]) if "enabled" in c else gr.skip(), _clear_label(c["files"]) if "files" in c else gr.skip(), idle,
+            _mode_of(h) if h.get("ok") else gr.skip())
 
 
 def open_folder(key: str):
@@ -163,10 +188,10 @@ def open_folder(key: str):
 PLAIN = {"buttons": []}
 
 
-def _on_move(slider, fn, out, name):
+def _on_move(slider, fn, outs, name):
     # release だけにしない。矢印キーで動かした時に、画面の数字だけ変わって保存されない。
     # change は使わない。タブを開いて値を入れただけで保存が走り、pause.txt ができて声ごとの間の上限が効かなくなる
-    gr.on([slider.input, slider.release], fn, inputs=[slider], outputs=[out], trigger_mode="always_last",
+    gr.on([slider.input, slider.release], fn, inputs=[slider], outputs=outs, trigger_mode="always_last",
           show_progress="hidden", api_name=name)
 
 
@@ -189,6 +214,10 @@ def build():
     gr.Markdown("### 読み上げの調整")
     gr.Markdown("AI やほかのアプリから読ませる時の読み方です。「ボイス作成」と「台本」で作る音声には効きません。つまみを動かすと、次の読み上げから効きます。\n\n"
                 "使うボイス・話速・自動読み上げ・ボイスの整理は、トレイの NoaTTS を右クリックして開く「読み上げ設定」にあります。", elem_classes="hint")
+    mode = gr.Radio(list(MODES), label="読み方", elem_id="set-read-mode", elem_classes="seg",
+                    info="「読み間違いを減らす」は、60 字までの文章を、分けずに一息で読みます。「え、本当か？」のような短い出だしが、崩れにくくなります。"
+                         "「メモリを節約」は、文ごとに分けて読みます。読む間のグラボのメモリが約 0.7 GB 減ります（約 4.3 → 3.6 GB）が、短い出だしは崩れやすくなります。"
+                         "漢字の読み間違いは、どちらでも直りません。下のつまみで別の値にすると、どちらの選択も外れます。")
     sliders = {}
     with gr.Row():
         for key in ("gap", "tailpad", "pause"):
@@ -213,11 +242,16 @@ def build():
     free_btn.click(lambda: free_memory(False), outputs=[mem_note, state], api_name="free_memory")
     all_btn.click(lambda: free_memory(True), outputs=[mem_note, state], api_name="free_memory_all")
     again_btn.click(memory_state, outputs=[state], api_name="memory_state")
-    _on_move(idle, set_idle, mem_note, "set_idle")
+    _on_move(idle, set_idle, [mem_note], "set_idle")
     for key, s in sliders.items():
-        _on_move(s, lambda v, key=key: set_tuning(key, v), read_note, f"set_{key}")
+        if key in ("nosplit", "firstcut"):
+            _on_move(s, lambda v, key=key: set_split(key, v), [read_note, mode], f"set_{key}")
+        else:
+            _on_move(s, lambda v, key=key: set_tuning(key, v), [read_note], f"set_{key}")
+    # change にしない。つまみを動かして選択が外れた時にも走ってしまう
+    mode.input(set_mode, inputs=[mode], outputs=[read_note, mode, sliders["nosplit"], sliders["firstcut"]], api_name="set_mode")
     cache.input(set_cache, inputs=[cache], outputs=[read_note], api_name="set_cache")
     clear_btn.click(clear_cache, outputs=[read_note, clear_btn], api_name="clear_cache")
     for key, b in folder_btns.items():
         b.click(lambda key=key: open_folder(key), outputs=[dir_note], api_name=f"open_{key}")
-    return read_all, [state, *sliders.values(), cache, clear_btn, idle]
+    return read_all, [state, *sliders.values(), cache, clear_btn, idle, mode]
