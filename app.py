@@ -22,7 +22,7 @@ import soundfile as sf
 from config import AppConfig, BASE_DIR
 from voice.voice_manager import VoiceManager, VoiceConfig
 from ui import look
-from ui.mascot import _mascot_head_html, _mascot_js, _APP_CSS, _WIDE_CSS
+from ui.mascot import _mascot_head_html, _mascot_js, _APP_CSS
 from engine.text_utils import normalize_tts_text
 import engine.models_catalog as mcat
 from engine import style_palette
@@ -111,7 +111,7 @@ def _top_state() -> str:
 def build_ui():
     with gr.Blocks(title="NoaTTS", css=_APP_CSS) as app:
         # マスコットのCSS+HTMLは gr.HTML、JSは末尾の app.load(js=) で実行する。
-        gr.HTML(_mascot_head_html() + _WIDE_CSS, elem_id="noa-css")
+        gr.HTML(_mascot_head_html(), elem_id="noa-css")
         with gr.Row(elem_id="topbar"):
             gr.HTML(look.BRAND, elem_id="top-brand")
             gr.HTML(look.NOA_HOME, elem_id="top-noa")

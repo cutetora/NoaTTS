@@ -747,16 +747,3 @@ _APP_CSS = """
 .sty-name { width: 5.5em !important; font-size: var(--text-sm); }
 .sty-chip.sty-on { background: #7a5fd8 !important; color: #fff !important; }
 """
-
-# css= に書くと @media の中が効かない (Gradio がセレクタを書き換える) ので、gr.HTML の <style> で入れる
-_WIDE_CSS = """<style>
-/* 広い画面では文字と余白も大きくする。zoom は使わない (Gradio のドロップダウンの位置がずれるため) */
-@media (min-width: 2400px) { :root, .gradio-container {
-  --text-xs: 11.5px !important; --text-sm: 14px !important; --text-md: 16px !important; --text-lg: 18px !important; --text-xl: 25px !important; --text-xxl: 30px !important;
-  --spacing-lg: 10px !important; --spacing-xl: 12px !important; --input-padding: 12px !important;
-} }
-@media (min-width: 3000px) { :root, .gradio-container {
-  --text-xs: 13px !important; --text-sm: 16px !important; --text-md: 19px !important; --text-lg: 21px !important; --text-xl: 29px !important; --text-xxl: 36px !important;
-  --spacing-lg: 12px !important; --spacing-xl: 15px !important; --input-padding: 14px !important; --layout-gap: 22px !important;
-} }
-</style>"""
